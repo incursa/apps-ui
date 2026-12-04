@@ -16,11 +16,25 @@ jobs:
         with: { dotnet-version: 10.0.x }
       - run: npm ci
       - run: npm run verify
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:browser
       - run: dotnet restore Incursa.Apps.UI.slnx
       - run: dotnet build Incursa.Apps.UI.slnx -c Release --no-restore
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
       - run: dotnet test Incursa.Apps.UI.slnx -c Release --no-build
       - run: dotnet pack src/Incursa.Apps.UI.AspNetCore/Incursa.Apps.UI.AspNetCore.csproj -c Release --no-build -o artifacts
       - uses: actions/upload-artifact@v4
         with: { name: packages, path: artifacts/*.*nupkg }
+  visual-regression:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: npm ci
+      - run: npm run build
+      - run: dotnet restore Incursa.Apps.UI.slnx
+      - run: dotnet build Incursa.Apps.UI.slnx -c Release --no-restore
+      - run: npx playwright install chromium
+      - run: npx playwright test --grep "visually stable"

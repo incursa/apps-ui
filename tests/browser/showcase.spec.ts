@@ -28,6 +28,7 @@ test("gallery has no serious automated accessibility findings", async ({ page })
 });
 
 test("representative gallery layout is visually stable", async ({ page }, testInfo) => {
+  test.skip(process.platform !== "win32", "Visual baselines are captured on Windows Chromium.");
   await page.goto("/Home/Gallery");
   if (testInfo.project.name === "chromium") await page.locator("html").evaluate(element => (element as HTMLElement).dataset.theme = "dark");
   await expect(page).toHaveScreenshot(`gallery-${testInfo.project.name}.png`, { fullPage: true, animations: "disabled" });
