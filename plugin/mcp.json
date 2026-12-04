@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "incursa-apps-ui-showcase": {
+      "type": "streamable-http",
+      "url": "https://replace-with-private-development-host.example/mcp",
+      "authentication": { "type": "oauth2" }
+    }
+  }
+}

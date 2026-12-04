@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <PackageId>Incursa.Apps.UI.AspNetCore</PackageId>
+    <Description>Razor, static web asset, Tag Helper, and MCP App resource integration for Incursa Apps UI.</Description>
+    <PackageTags>aspnetcore;razor;mvc;mcp;apps;ui</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <NoWarn>$(NoWarn);CS1591;MCPEXP003</NoWarn>
+  </PropertyGroup>
+  <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" /></ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" />
+    <PackageReference Include="ModelContextProtocol.Extensions.Apps" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="..\..\packages\apps-ui\NOTICE" Pack="true" PackagePath="/" Link="NOTICE" />
+  </ItemGroup>
+</Project>

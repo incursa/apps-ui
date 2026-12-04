@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.0.0",
+  "name": "incursa-apps-ui-showcase",
+  "displayName": "Incursa Apps UI Showcase",
+  "version": "0.1.0",
+  "description": "Private synthetic component gallery and Razor-rendered MCP App showcase.",
+  "author": { "name": "Incursa" },
+  "mcpServers": ["mcp.json"],
+  "skills": ["skills/showcase/SKILL.md"],
+  "extensions": { "com.openai": { "onboardingSkill": "skills/showcase/SKILL.md" } }
+}

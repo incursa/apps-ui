@@ -1,0 +1,69 @@
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.Mvc.Razor;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
+using Microsoft.AspNetCore.Mvc.ViewEngines;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Options;
+using System.Text.Encodings.Web;
+
+namespace Incursa.Apps.UI.AspNetCore;
+
+public sealed class RazorMcpAppRenderer(
+    IRazorViewEngine viewEngine,
+    ITempDataProvider tempDataProvider,
+    IServiceProvider services,
+    IWebHostEnvironment environment,
+    IOptions<AppsUiOptions> assetOptions) : IRazorMcpAppRenderer
+{
+    public async Task<string> RenderAsync(string viewName, object? model = null, RazorMcpAppRenderOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(viewName);
+        options ??= new RazorMcpAppRenderOptions();
+        DefaultHttpContext httpContext = new() { RequestServices = services };
+        ActionContext actionContext = new(httpContext, new RouteData(), new ActionDescriptor());
+        ViewEngineResult result = viewEngine.GetView(null, viewName, isMainPage: true);
+        if (!result.Success) result = viewEngine.FindView(actionContext, viewName, isMainPage: true);
+        if (!result.Success) throw new InvalidOperationException($"Razor view '{viewName}' was not found. Searched: {string.Join(", ", result.SearchedLocations ?? [])}");
+
+        await using StringWriter writer = new();
+        ViewDataDictionary viewData = new(new EmptyModelMetadataProvider(), new ModelStateDictionary()) { Model = model };
+        foreach ((string key, object? value) in options.ViewData) viewData[key] = value;
+        TempDataDictionary tempData = new(httpContext, tempDataProvider);
+        ViewContext viewContext = new(actionContext, result.View, viewData, tempData, writer, new HtmlHelperOptions());
+        await result.View.RenderAsync(viewContext);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        string body = writer.ToString();
+        string title = HtmlEncoder.Default.Encode(options.Title ?? "Incursa App");
+        string assets = options.AssetMode switch
+        {
+            RazorMcpAppAssetMode.Inline => await BuildInlineAssetsAsync(options, cancellationToken),
+            RazorMcpAppAssetMode.Linked => $"<link rel=\"stylesheet\" href=\"{assetOptions.Value.AssetBasePath}/apps-ui.css\"><script type=\"module\" src=\"{assetOptions.Value.AssetBasePath}/apps-ui.js\"></script>",
+            _ => string.Empty,
+        };
+        return $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{title}</title>{assets}</head><body class=\"apps-scope\">{body}</body></html>";
+    }
+
+    private async Task<string> BuildInlineAssetsAsync(RazorMcpAppRenderOptions options, CancellationToken cancellationToken)
+    {
+        string basePath = assetOptions.Value.AssetBasePath.Trim('/');
+        string css = await ReadAssetAsync($"{basePath}/apps-ui.css", cancellationToken);
+        string script = await ReadAssetAsync($"{basePath}/apps-ui.js", cancellationToken);
+        foreach (string path in options.InlineScriptPaths) script += "\n" + await ReadAssetAsync(path.TrimStart('/'), cancellationToken);
+        return $"<style>{css.Replace("</style", "<\\/style", StringComparison.OrdinalIgnoreCase)}</style><script type=\"module\">{script.Replace("</script", "<\\/script", StringComparison.OrdinalIgnoreCase)}</script>";
+    }
+
+    private async Task<string> ReadAssetAsync(string path, CancellationToken cancellationToken)
+    {
+        Microsoft.Extensions.FileProviders.IFileInfo file = environment.WebRootFileProvider.GetFileInfo(path);
+        if (!file.Exists) throw new InvalidOperationException($"Static asset '{path}' was not found. Build browser assets before rendering inline MCP resources.");
+        await using Stream stream = file.CreateReadStream();
+        using StreamReader reader = new(stream);
+        return await reader.ReadToEndAsync(cancellationToken);
+    }
+}
