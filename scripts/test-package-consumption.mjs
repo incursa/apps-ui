@@ -34,7 +34,7 @@ buildSync({
   outfile: "out.js"
 });
 
-run("dotnet", ["pack", resolve(root, "src", "Incursa.Apps.UI.AspNetCore", "Incursa.Apps.UI.AspNetCore.csproj"), "-c", "Release", "--no-build", "-o", artifacts]);
+run("dotnet", ["pack", resolve(root, "src", "Incursa.Apps.UI.AspNetCore", "Incursa.Apps.UI.AspNetCore.csproj"), "-c", "Release", "-o", artifacts]);
 const nugetConsumer = resolve(temp, "nuget");
 await mkdir(nugetConsumer, { recursive: true });
 await writeFile(resolve(nugetConsumer, "Consumer.csproj"), `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>net10.0</TargetFrameworks><ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally></PropertyGroup><ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App"/><PackageReference Include="Incursa.Apps.UI.AspNetCore" Version="0.1.0"/></ItemGroup></Project>`);
