@@ -24,7 +24,7 @@
   .apps-btn { appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 2.25rem; padding: .45rem .8rem; border: 1px solid transparent; border-radius: var(--apps-radius-md); background: var(--apps-primary); color: var(--apps-on-primary); cursor: pointer; font-weight: 600; text-decoration: none; }
   .apps-btn:hover:not(:disabled) { background: var(--apps-primary-hover); } .apps-btn:disabled { opacity: .45; cursor: not-allowed; }
   .apps-btn[data-variant="secondary"] { background: var(--apps-surface-raised); color: var(--apps-text); border-color: var(--apps-border); }
-  .apps-btn[data-variant="ghost"] { background: transparent; color: var(--apps-text); } .apps-btn[data-tone="danger"] { background: var(--apps-danger); color: #fff; }
+  .apps-btn[data-variant="ghost"] { background: transparent; color: var(--apps-text); } .apps-btn[data-tone="danger"] { background: var(--apps-danger); color: light-dark(#fff, #0d0d0d); }
   .apps-icon-btn { width: 2.25rem; padding: 0; border-radius: var(--apps-radius-full); }
   .apps-field { display: grid; gap: .35rem; } .apps-label { font-weight: 600; } .apps-hint { color: var(--apps-text-secondary); font-size: .82rem; }
   .apps-input, .apps-select, .apps-textarea { width: 100%; min-height: 2.4rem; border: 1px solid var(--apps-border-strong); border-radius: var(--apps-radius-md); background: var(--apps-bg); color: var(--apps-text); padding: .5rem .65rem; }

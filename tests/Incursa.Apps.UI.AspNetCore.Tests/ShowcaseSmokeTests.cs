@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Hosting;
 using Shouldly;
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,8 +20,21 @@ public sealed class ShowcaseSmokeTests : IClassFixture<WebApplicationFactory<Pro
     {
         string html = await client.GetStringAsync("/", TestContext.Current.CancellationToken);
         html.ShouldContain("Business dashboard");
-        html.ShouldContain("apps-ui.css");
+        html.ShouldContain("apps-ui.css?v=");
         (await client.GetAsync("/_content/Incursa.Apps.UI.AspNetCore/apps-ui/apps-ui.css", TestContext.Current.CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task StaticAssetsRenderInProduction()
+    {
+        await using WebApplicationFactory<Program> productionFactory = factory.WithWebHostBuilder(builder => builder.UseEnvironment("Production"));
+        using HttpClient productionClient = productionFactory.CreateClient();
+        HttpResponseMessage response = await productionClient.GetAsync(
+            "/_content/Incursa.Apps.UI.AspNetCore/apps-ui/apps-ui.css",
+            TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.Content.Headers.ContentType?.MediaType.ShouldBe("text/css");
     }
 
     [Fact]

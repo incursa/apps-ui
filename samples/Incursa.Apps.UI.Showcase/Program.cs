@@ -4,8 +4,9 @@ using ModelContextProtocol.Extensions.Apps;
 using ModelContextProtocol.Protocol;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+builder.WebHost.UseStaticWebAssets();
 builder.Services.AddControllersWithViews();
-builder.Services.AddIncursaAppsUi(options => options.Version = "0.1.0");
+builder.Services.AddIncursaAppsUi();
 builder.Services.AddSingleton<DemoStore>();
 
 builder.Services.AddMcpServer(options =>
@@ -39,6 +40,9 @@ builder.Services.AddMcpServer(options =>
 WebApplication app = builder.Build();
 if (!app.Environment.IsDevelopment()) app.UseExceptionHandler("/Home/Error");
 app.UseStaticFiles();
+#if NET9_0_OR_GREATER
+app.MapStaticAssets();
+#endif
 app.UseRouting();
 app.MapGet("/health", () => Results.Json(new { status = "ok", server = "incursa-apps-ui-showcase", data = "synthetic" }));
 app.MapGet("/api/customers", (DemoStore store, string? q, int page = 1, int pageSize = 10) => Results.Json(store.SearchCustomers(q, page, pageSize)));

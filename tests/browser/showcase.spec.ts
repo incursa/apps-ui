@@ -23,8 +23,14 @@ test("gallery tabs support keyboard navigation", async ({ page }) => {
 
 test("gallery has no serious automated accessibility findings", async ({ page }) => {
   await page.goto("/Home/Gallery");
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
-  expect(results.violations.filter(item => ["serious", "critical"].includes(item.impact ?? ""))).toEqual([]);
+  for (const theme of ["light", "dark"]) {
+    await page.locator("html").evaluate((element, value) => (element as HTMLElement).dataset.theme = value, theme);
+    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+    expect(
+      results.violations.filter(item => ["serious", "critical"].includes(item.impact ?? "")),
+      `${theme} theme`
+    ).toEqual([]);
+  }
 });
 
 test("representative gallery layout is visually stable", async ({ page }, testInfo) => {

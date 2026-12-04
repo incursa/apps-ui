@@ -6,7 +6,7 @@ Register services and assets:
 
 ```csharp
 builder.Services.AddControllersWithViews();
-builder.Services.AddIncursaAppsUi(options => options.Version = "0.1.0");
+builder.Services.AddIncursaAppsUi();
 ```
 
 ```razor
@@ -14,6 +14,8 @@ builder.Services.AddIncursaAppsUi(options => options.Version = "0.1.0");
 <apps-ui-assets />
 <apps-button type="submit">Save</apps-button>
 ```
+
+`<apps-ui-assets />` appends content hashes by default. Set `AppsUiOptions.Version` only when an external deployment pipeline provides an immutable asset version.
 
 Register a Razor-rendered MCP App with the official MCP Apps extension:
 

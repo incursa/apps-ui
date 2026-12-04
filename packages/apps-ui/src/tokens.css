@@ -14,11 +14,11 @@
     --apps-border: light-dark(#dfdfdf, #393939); --apps-border-strong: light-dark(#b9b9b9, #4f4f4f); --apps-ring: light-dark(#0169cc, #0285ff);
     --apps-primary: light-dark(#181818, #f3f3f3); --apps-on-primary: light-dark(#ffffff, #0d0d0d); --apps-primary-hover: light-dark(#303030, #cdcdcd);
     --apps-info: light-dark(#0169cc, #66b5ff); --apps-info-soft: light-dark(#e5f3ff, #013566);
-    --apps-success: light-dark(#008635, #66d492); --apps-success-soft: light-dark(#d9f4e4, #003716);
+    --apps-success: light-dark(#006b2b, #66d492); --apps-success-soft: light-dark(#d9f4e4, #003716);
     --apps-warning: light-dark(#923b0f, #ff9e6c); --apps-warning-soft: light-dark(#ffe7d9, #4a2206);
     --apps-danger: light-dark(#ba2623, #ff8583); --apps-danger-soft: light-dark(#ffd9d9, #4d100e);
     --apps-shadow-sm: 0 1px 2px rgb(0 0 0 / .08); --apps-shadow-lg: 0 12px 32px rgb(0 0 0 / .18);
   }
-  :where([data-theme="light"]) { color-scheme: light; }
-  :where([data-theme="dark"]) { color-scheme: dark; }
+  [data-theme="light"] { color-scheme: light; }
+  [data-theme="dark"] { color-scheme: dark; }
 }
