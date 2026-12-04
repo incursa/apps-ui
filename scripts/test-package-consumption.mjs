@@ -1,6 +1,7 @@
 import { mkdir, rm, writeFile, readdir } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
+import { buildSync } from "esbuild";
 
 const root = resolve(import.meta.dirname, "..");
 const temp = resolve(root, ".tmp", "package-consumers");
@@ -25,7 +26,13 @@ await mkdir(npmConsumer, { recursive: true });
 await writeFile(resolve(npmConsumer, "package.json"), JSON.stringify({ name: "apps-ui-consumer", private: true, type: "module" }));
 await writeFile(resolve(npmConsumer, "index.ts"), 'import { registerAppsUi } from "@incursa/apps-ui"; registerAppsUi(); import "@incursa/apps-ui/css";');
 runNpm(["install", resolve(artifacts, tarball), "--ignore-scripts"], npmConsumer);
-run(process.execPath, [resolve(root, "node_modules", "esbuild", "bin", "esbuild"), "index.ts", "--bundle", "--platform=browser", "--outfile=out.js"], npmConsumer);
+buildSync({
+  absWorkingDir: npmConsumer,
+  entryPoints: ["index.ts"],
+  bundle: true,
+  platform: "browser",
+  outfile: "out.js"
+});
 
 run("dotnet", ["pack", resolve(root, "src", "Incursa.Apps.UI.AspNetCore", "Incursa.Apps.UI.AspNetCore.csproj"), "-c", "Release", "--no-build", "-o", artifacts]);
 const nugetConsumer = resolve(temp, "nuget");
