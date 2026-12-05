@@ -7,6 +7,7 @@ public sealed class AppsButtonTagHelper : TagHelper
 {
     public string Variant { get; set; } = "primary";
     public string? Tone { get; set; }
+    public string? Size { get; set; }
     public string Type { get; set; } = "button";
     public bool Disabled { get; set; }
 
@@ -17,6 +18,7 @@ public sealed class AppsButtonTagHelper : TagHelper
         output.Attributes.SetAttribute("class", MergeClass(output, "apps-btn"));
         output.Attributes.SetAttribute("data-variant", Variant);
         if (!string.IsNullOrWhiteSpace(Tone)) output.Attributes.SetAttribute("data-tone", Tone);
+        if (!string.IsNullOrWhiteSpace(Size)) output.Attributes.SetAttribute("data-size", Size);
         if (Disabled) output.Attributes.SetAttribute("disabled", "disabled");
     }
 

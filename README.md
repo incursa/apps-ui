@@ -36,6 +36,12 @@ Run the showcase:
 dotnet run --project samples/Incursa.Apps.UI.Showcase -f net10.0
 ```
 
+The public surface has three equivalent layers:
+
+- `apps-*` CSS classes for direct control and JavaScript-free markup.
+- Web Components for declarative ordinary HTML and interactive composites.
+- Razor Tag Helpers that render native semantic HTML for MVC and Razor Pages.
+
 In Razor, import the Tag Helpers and register the assets once in the layout:
 
 ```razor
@@ -48,7 +54,16 @@ In Razor, import the Tag Helpers and register the assets once in the layout:
 </section>
 ```
 
-The same classes work in static HTML. Interactive behavior uses standard DOM events and native elements rather than a component framework.
+Ordinary HTML can use the same declarative names after importing the browser package:
+
+```html
+<apps-card>
+  <h2 class="apps-heading">Customer</h2>
+  <apps-button variant="secondary" type="submit">Save</apps-button>
+</apps-card>
+```
+
+The button component upgrades to a real light-DOM `<button>`, preserving form submission, focus, attributes, and bubbling events. Interactive composites use standard DOM events rather than a component framework. Use the equivalent `.apps-card` and `.apps-btn` classes when the page must remain fully functional without JavaScript.
 
 ## MCP App vertical slice
 
@@ -82,7 +97,7 @@ Use the official `@modelcontextprotocol/ext-apps` `App` class in the application
 - Use official MCP Apps and Incursa OpenAI MCP extensions directly for host/protocol features.
 - Keep reusable UI independent of customer, ERP, and authentication domains.
 
-See [`docs/architecture.md`](docs/architecture.md), [`docs/component-coverage.md`](docs/component-coverage.md), and [`docs/deployment.md`](docs/deployment.md).
+See [`docs/developer-experience.md`](docs/developer-experience.md), [`docs/architecture.md`](docs/architecture.md), [`docs/component-coverage.md`](docs/component-coverage.md), and [`docs/deployment.md`](docs/deployment.md).
 
 ## Validation boundary
 

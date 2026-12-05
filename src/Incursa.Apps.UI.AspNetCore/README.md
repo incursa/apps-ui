@@ -13,7 +13,12 @@ builder.Services.AddIncursaAppsUi();
 @addTagHelper *, Incursa.Apps.UI.AspNetCore
 <apps-ui-assets />
 <apps-button type="submit">Save</apps-button>
+<apps-icon-button label="More actions">...</apps-icon-button>
+<apps-card as="section">...</apps-card>
+<apps-alert tone="success">Saved.</apps-alert>
 ```
+
+Tag Helpers are provided for `apps-button`, `apps-icon-button`, `apps-badge`, `apps-card`, `apps-alert`, `apps-field`, and `apps-empty-state`. They render native `<button>`, `<span>`, `<div>`, `<label>`, `<fieldset>`, `<section>`, or `<article>` elements rather than requiring a client-side Razor runtime. Interactive Web Components such as `apps-tabs`, `apps-combobox`, `apps-menu`, and `apps-tooltip` remain in the output and progressively enhance their semantic child markup.
 
 `<apps-ui-assets />` appends content hashes by default. Set `AppsUiOptions.Version` only when an external deployment pipeline provides an immutable asset version.
 

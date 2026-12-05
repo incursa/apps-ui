@@ -17,4 +17,81 @@ describe("apps ui custom elements", () => {
     document.body.innerHTML = `<apps-sortable-table><table><thead><tr><th data-sort="name">Name</th></tr></thead><tbody><tr><td>Zed</td></tr><tr><td>Ada</td></tr></tbody></table></apps-sortable-table>`;
     document.querySelector<HTMLElement>("th")!.click(); expect(document.querySelector("tbody tr td")?.textContent).toBe("Ada");
   });
+  it("upgrades the declarative button component to a native form control", async () => {
+    document.body.innerHTML = `<form><apps-button class="consumer-class" type="submit" variant="secondary" size="sm" name="action" value="save">Save</apps-button></form>`;
+    await Promise.resolve();
+    const host = document.querySelector<HTMLElement>("apps-button")!;
+    const button = host.querySelector<HTMLButtonElement>("button")!;
+    expect(button.type).toBe("submit");
+    expect(button.name).toBe("action");
+    expect(button.value).toBe("save");
+    expect(button.dataset.variant).toBe("secondary");
+    expect(button.dataset.size).toBe("sm");
+    expect(button.classList.contains("consumer-class")).toBe(true);
+    expect(button.textContent).toBe("Save");
+  });
+  it("upgrades presentational custom elements while retaining their light DOM", () => {
+    document.body.innerHTML = `<apps-card><apps-badge tone="success">Ready</apps-badge><apps-alert tone="danger">Failed</apps-alert></apps-card>`;
+    expect(document.querySelector("apps-card")?.classList.contains("apps-card")).toBe(true);
+    expect(document.querySelector("apps-badge")?.dataset.tone).toBe("success");
+    expect(document.querySelector("apps-alert")?.getAttribute("role")).toBe("alert");
+  });
+  it("selects combobox options with keyboard navigation and a standard event", async () => {
+    document.body.innerHTML = `<apps-combobox><input><div role="listbox"><div role="option" data-value="west">West</div><div role="option" data-value="east">East</div></div></apps-combobox>`;
+    await Promise.resolve();
+    const host = document.querySelector<HTMLElement>("apps-combobox")!;
+    const input = host.querySelector<HTMLInputElement>("input")!;
+    let value = "";
+    host.addEventListener("apps-combobox-change", event => value = (event as CustomEvent).detail.value);
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(input.value).toBe("West");
+    expect(value).toBe("west");
+    expect(input.getAttribute("aria-expanded")).toBe("false");
+  });
+  it("supports keyboard-operated menus and emits the selected value", async () => {
+    document.body.innerHTML = `<apps-menu><button data-apps-menu-trigger>Actions</button><div role="menu"><button role="menuitem" data-value="edit">Edit</button></div></apps-menu>`;
+    await Promise.resolve();
+    const host = document.querySelector<HTMLElement>("apps-menu")!;
+    const trigger = host.querySelector<HTMLButtonElement>("[data-apps-menu-trigger]")!;
+    let value = "";
+    host.addEventListener("apps-menu-select", event => value = (event as CustomEvent).detail.value);
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    host.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click();
+    expect(value).toBe("edit");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  });
+  it("connects a tooltip to its target without replacing the target control", async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = `<button id="help">Help</button><apps-tooltip for="help" delay="0">More information</apps-tooltip>`;
+    await Promise.resolve();
+    const target = document.querySelector<HTMLButtonElement>("#help")!;
+    const tooltip = document.querySelector<HTMLElement>("apps-tooltip")!;
+    target.dispatchEvent(new FocusEvent("focus"));
+    vi.runAllTimers();
+    expect(tooltip.hidden).toBe(false);
+    expect(target.getAttribute("aria-describedby")).toBe(tooltip.id);
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(tooltip.hidden).toBe(true);
+    vi.useRealTimers();
+  });
+  it("adds and removes form-participating tags", async () => {
+    document.body.innerHTML = `<apps-tag-input name="skills"><div data-apps-tags></div><input aria-label="Skills"></apps-tag-input>`;
+    await Promise.resolve();
+    const host = document.querySelector<HTMLElement & { values: string[] }>("apps-tag-input")!;
+    const input = host.querySelector<HTMLInputElement>('input:not([type="hidden"])')!;
+    input.value = "Razor";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(host.values).toEqual(["Razor"]);
+    expect(host.querySelector<HTMLInputElement>('input[type="hidden"]')?.name).toBe("skills");
+    host.querySelector<HTMLButtonElement>("[data-apps-tag-remove]")!.click();
+    expect(host.values).toEqual([]);
+  });
+  it("toggles expandable native table rows", () => {
+    document.body.innerHTML = `<apps-expandable-table><table><tbody><tr><td><button data-row-toggle aria-controls="detail">Details</button></td></tr><tr id="detail" hidden><td>Expanded</td></tr></tbody></table></apps-expandable-table>`;
+    const trigger = document.querySelector<HTMLButtonElement>("[data-row-toggle]")!;
+    trigger.click();
+    expect(document.querySelector<HTMLTableRowElement>("#detail")!.hidden).toBe(false);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  });
 });

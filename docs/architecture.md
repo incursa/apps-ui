@@ -12,9 +12,9 @@ The showcase owns synthetic data, browser API routes, MCP tools, the official br
 
 Use native HTML when the browser already supplies semantics, form participation, accessibility, and keyboard behavior. Apply `apps-*` classes for presentation.
 
-Use custom elements when multiple native elements need coordinated state. The initial runtime coordinates tabs, sorting, dialog triggers, toasts, and theme state. Custom elements do not use shadow DOM, so Razor markup, forms, labels, validation, and application CSS remain transparent.
+Use custom elements when multiple native elements need coordinated state or ordinary HTML benefits from a declarative component name. The runtime coordinates tabs, sorting, dialog triggers, toasts, menus, comboboxes, tooltips, and theme state. Declarative button components create a native light-DOM button rather than simulating control behavior. Custom elements do not use shadow DOM, so Razor markup, forms, labels, validation, and application CSS remain transparent.
 
-Use Tag Helpers for concise server-rendered markup where the underlying element remains obvious. The button helper renders a real `<button>` and the badge helper renders a `<span>`.
+Use Tag Helpers for concise server-rendered markup where the underlying element remains obvious. Buttons, icon buttons, badges, cards, alerts, fields, and empty states render native elements on the server. This is the preferred component syntax for MVC and Razor Pages because it requires no client runtime for presentational primitives.
 
 Use Razor views for server-generated MCP resources when HTML depends on server-side composition. Inline versioned bundles for the sandboxed resource. Use linked assets only for standalone browser pages or a host that explicitly permits the configured resource origin.
 

@@ -1,5 +1,15 @@
 export type AppsTheme = "light" | "dark" | "system";
 export type AppsToastDetail = { message: string; tone?: "info" | "success" | "warning" | "danger"; duration?: number };
+export type AppsThemeChangeDetail = { theme: AppsTheme; resolvedTheme: "light" | "dark" };
+export type AppsTabChangeDetail = { id: string };
+export type AppsSortChangeDetail = { key?: string; direction: "ascending" | "descending" };
+export type AppsComboboxChangeDetail = { value: string; label: string };
+export type AppsMenuSelectDetail = { value: string };
+export type AppsTagsChangeDetail = { values: string[] };
+export type AppsRowToggleDetail = { id: string; expanded: boolean };
+
+let componentId = 0;
+const nextId = (prefix: string): string => `${prefix}-${++componentId}`;
 
 const resolveTheme = (theme: AppsTheme): "light" | "dark" => theme === "system"
   ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : theme;
@@ -10,6 +20,80 @@ export function setAppsTheme(theme: AppsTheme, root: HTMLElement = document.docu
   root.style.colorScheme = resolveTheme(theme);
   root.dispatchEvent(new CustomEvent("apps-theme-change", { bubbles: true, detail: { theme, resolvedTheme: resolveTheme(theme) } }));
 }
+
+class AppsButtonElement extends HTMLElement {
+  static observedAttributes = ["class", "type", "disabled", "name", "value", "form", "variant", "tone", "size", "label", "aria-label", "aria-pressed", "aria-expanded", "aria-controls", "aria-haspopup", "aria-describedby", "title"];
+  private control?: HTMLButtonElement;
+  private forwardedClasses = new Set<string>();
+
+  connectedCallback(): void {
+    this.classList.add("apps-component-host");
+    queueMicrotask(() => { if (this.isConnected) this.initialize(); });
+  }
+
+  private initialize(): void {
+    if (this.control) return;
+    this.control = this.querySelector<HTMLButtonElement>(":scope > button[data-apps-control]") ?? undefined;
+    if (!this.control) {
+      const button = document.createElement("button");
+      button.dataset.appsControl = "";
+      while (this.firstChild) button.append(this.firstChild);
+      this.append(button);
+      this.control = button;
+    }
+    this.sync();
+  }
+
+  attributeChangedCallback(): void { this.sync(); }
+  override click(): void { this.control?.click(); }
+  override focus(options?: FocusOptions): void { this.control?.focus(options); }
+
+  private sync(): void {
+    const button = this.control;
+    if (!button) return;
+    button.classList.add("apps-btn");
+    button.classList.toggle("apps-icon-btn", this.localName === "apps-icon-button");
+    for (const className of this.forwardedClasses) button.classList.remove(className);
+    this.forwardedClasses = new Set([...this.classList].filter(className => className !== "apps-component-host"));
+    for (const className of this.forwardedClasses) button.classList.add(className);
+    button.type = (this.getAttribute("type") as "button" | "submit" | "reset" | null) ?? "button";
+    button.disabled = this.hasAttribute("disabled");
+    for (const name of ["name", "value", "form", "title", "aria-pressed", "aria-expanded", "aria-controls", "aria-haspopup", "aria-describedby"]) {
+      const value = this.getAttribute(name);
+      if (value === null) button.removeAttribute(name); else button.setAttribute(name, value);
+    }
+    const label = this.getAttribute("aria-label") ?? this.getAttribute("label");
+    if (label) button.setAttribute("aria-label", label); else button.removeAttribute("aria-label");
+    button.dataset.variant = this.getAttribute("variant") ?? "primary";
+    const tone = this.getAttribute("tone");
+    const size = this.getAttribute("size");
+    if (tone) button.dataset.tone = tone; else delete button.dataset.tone;
+    if (size) button.dataset.size = size; else delete button.dataset.size;
+  }
+}
+
+class AppsIconButtonElement extends AppsButtonElement {}
+
+class AppsToneElement extends HTMLElement {
+  static observedAttributes = ["tone"];
+  protected componentClass = "";
+  protected defaultRole?: string;
+
+  connectedCallback(): void { this.sync(); }
+  attributeChangedCallback(): void { this.sync(); }
+
+  protected sync(): void {
+    if (this.componentClass) this.classList.add(this.componentClass);
+    const tone = this.getAttribute("tone");
+    if (tone) this.dataset.tone = tone; else delete this.dataset.tone;
+    if (!this.hasAttribute("role") && (this.defaultRole || tone === "danger")) this.setAttribute("role", tone === "danger" ? "alert" : this.defaultRole!);
+  }
+}
+
+class AppsBadgeElement extends AppsToneElement { protected override componentClass = "apps-badge"; }
+class AppsAlertElement extends AppsToneElement { protected override componentClass = "apps-alert"; protected override defaultRole = "status"; }
+class AppsCardElement extends HTMLElement { connectedCallback(): void { this.classList.add("apps-card"); } }
+class AppsEmptyStateElement extends HTMLElement { connectedCallback(): void { this.classList.add("apps-empty"); } }
 
 class AppsTabsElement extends HTMLElement {
   connectedCallback(): void {
@@ -57,11 +141,347 @@ class AppsSortableTableElement extends HTMLElement {
   };
 }
 
+class AppsTooltipElement extends HTMLElement {
+  static observedAttributes = ["for"];
+  private target?: HTMLElement;
+  private showTimer?: ReturnType<typeof setTimeout>;
+
+  connectedCallback(): void {
+    this.classList.add("apps-tooltip");
+    this.id ||= nextId("apps-tooltip");
+    this.setAttribute("role", "tooltip");
+    this.hidden = true;
+    queueMicrotask(() => { if (this.isConnected) this.connectTarget(); });
+  }
+  disconnectedCallback(): void { this.disconnectTarget(); }
+  attributeChangedCallback(): void { if (this.isConnected) this.connectTarget(); }
+
+  show(): void {
+    clearTimeout(this.showTimer);
+    const delay = Number(this.getAttribute("delay") ?? 250);
+    this.showTimer = setTimeout(() => {
+      if (!this.target) return;
+      this.hidden = false;
+      const targetRect = this.target.getBoundingClientRect();
+      const tooltipRect = this.getBoundingClientRect();
+      this.style.left = `${Math.max(8, targetRect.left + targetRect.width / 2 - tooltipRect.width / 2)}px`;
+      this.style.top = `${Math.max(8, targetRect.top - tooltipRect.height - 8)}px`;
+    }, Number.isFinite(delay) ? delay : 250);
+  }
+  hide(): void { clearTimeout(this.showTimer); this.hidden = true; }
+
+  private connectTarget(): void {
+    this.disconnectTarget();
+    const id = this.getAttribute("for");
+    const candidate = id ? document.getElementById(id) ?? undefined : undefined;
+    this.target = candidate?.querySelector<HTMLElement>(":scope > button[data-apps-control]") ?? candidate;
+    if (!this.target) return;
+    const describedBy = new Set((this.target.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean));
+    describedBy.add(this.id);
+    this.target.setAttribute("aria-describedby", [...describedBy].join(" "));
+    this.target.addEventListener("pointerenter", this.onShow);
+    this.target.addEventListener("pointerleave", this.onHide);
+    this.target.addEventListener("focus", this.onShow);
+    this.target.addEventListener("blur", this.onHide);
+    this.target.addEventListener("keydown", this.onKeyDown);
+  }
+  private disconnectTarget(): void {
+    if (!this.target) return;
+    this.target.removeEventListener("pointerenter", this.onShow);
+    this.target.removeEventListener("pointerleave", this.onHide);
+    this.target.removeEventListener("focus", this.onShow);
+    this.target.removeEventListener("blur", this.onHide);
+    this.target.removeEventListener("keydown", this.onKeyDown);
+    const describedBy = (this.target.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(value => value && value !== this.id);
+    if (describedBy.length) this.target.setAttribute("aria-describedby", describedBy.join(" ")); else this.target.removeAttribute("aria-describedby");
+    this.target = undefined;
+  }
+  private onShow = (): void => this.show();
+  private onHide = (): void => this.hide();
+  private onKeyDown = (event: KeyboardEvent): void => { if (event.key === "Escape") this.hide(); };
+}
+
+class AppsMenuElement extends HTMLElement {
+  private trigger?: HTMLElement;
+  private menu?: HTMLElement;
+  connectedCallback(): void {
+    this.classList.add("apps-menu-host");
+    queueMicrotask(() => { if (this.isConnected) this.initialize(); });
+  }
+  private initialize(): void {
+    if (this.trigger || this.menu) return;
+    const triggerHost = this.querySelector<HTMLElement>("[data-apps-menu-trigger]") ?? undefined;
+    this.trigger = triggerHost?.querySelector<HTMLElement>(":scope > button[data-apps-control]") ?? triggerHost;
+    this.menu = this.querySelector<HTMLElement>('[role="menu"]') ?? undefined;
+    if (!this.trigger || !this.menu) return;
+    this.menu.id ||= nextId("apps-menu");
+    this.trigger.setAttribute("aria-haspopup", "menu");
+    this.trigger.setAttribute("aria-controls", this.menu.id);
+    this.trigger.setAttribute("aria-expanded", "false");
+    this.menu.classList.add("apps-popover", "apps-menu");
+    this.menu.hidden = true;
+    this.trigger.addEventListener("click", this.toggle);
+    this.trigger.addEventListener("keydown", this.onTriggerKeyDown);
+    this.menu.addEventListener("keydown", this.onMenuKeyDown);
+    this.menu.addEventListener("click", this.onMenuClick);
+    document.addEventListener("click", this.onDocumentClick);
+  }
+  disconnectedCallback(): void {
+    this.trigger?.removeEventListener("click", this.toggle);
+    this.trigger?.removeEventListener("keydown", this.onTriggerKeyDown);
+    this.menu?.removeEventListener("keydown", this.onMenuKeyDown);
+    this.menu?.removeEventListener("click", this.onMenuClick);
+    document.removeEventListener("click", this.onDocumentClick);
+    this.trigger = undefined;
+    this.menu = undefined;
+  }
+  open(focusFirst = false): void {
+    if (!this.trigger || !this.menu) return;
+    this.menu.hidden = false;
+    this.trigger.setAttribute("aria-expanded", "true");
+    if (focusFirst) this.items()[0]?.focus();
+  }
+  close(restoreFocus = false): void {
+    if (!this.trigger || !this.menu) return;
+    this.menu.hidden = true;
+    this.trigger.setAttribute("aria-expanded", "false");
+    if (restoreFocus) this.trigger.focus();
+  }
+  private items = (): HTMLElement[] => [...(this.menu?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [])];
+  private toggle = (): void => { if (this.menu?.hidden) this.open(); else this.close(); };
+  private onTriggerKeyDown = (event: KeyboardEvent): void => { if (["ArrowDown", "Enter", " "].includes(event.key)) { event.preventDefault(); this.open(true); } };
+  private onMenuKeyDown = (event: KeyboardEvent): void => {
+    const items = this.items();
+    const current = items.indexOf(document.activeElement as HTMLElement);
+    if (event.key === "Escape") { event.preventDefault(); this.close(true); return; }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) || !items.length) return;
+    event.preventDefault();
+    const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (Math.max(current, 0) + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+    items[next].focus();
+  };
+  private onMenuClick = (event: Event): void => {
+    const item = (event.target as Element).closest<HTMLElement>('[role="menuitem"]');
+    if (!item || !this.contains(item)) return;
+    this.dispatchEvent(new CustomEvent<AppsMenuSelectDetail>("apps-menu-select", { bubbles: true, detail: { value: item.dataset.value ?? item.textContent?.trim() ?? "" } }));
+    this.close(true);
+  };
+  private onDocumentClick = (event: Event): void => { if (!this.contains(event.target as Node)) this.close(); };
+}
+
+class AppsComboboxElement extends HTMLElement {
+  private input?: HTMLInputElement;
+  private listbox?: HTMLElement;
+  private activeIndex = -1;
+  connectedCallback(): void {
+    this.classList.add("apps-combobox");
+    queueMicrotask(() => { if (this.isConnected) this.initialize(); });
+  }
+  private initialize(): void {
+    if (this.input || this.listbox) return;
+    this.input = this.querySelector<HTMLInputElement>('input[role="combobox"], input') ?? undefined;
+    this.listbox = this.querySelector<HTMLElement>('[role="listbox"]') ?? undefined;
+    if (!this.input || !this.listbox) return;
+    this.listbox.id ||= nextId("apps-listbox");
+    this.input.classList.add("apps-input");
+    this.input.setAttribute("role", "combobox");
+    this.input.setAttribute("aria-autocomplete", "list");
+    this.input.setAttribute("aria-controls", this.listbox.id);
+    this.input.setAttribute("aria-expanded", "false");
+    this.listbox.classList.add("apps-listbox");
+    this.listbox.hidden = true;
+    this.options().forEach(option => { option.id ||= nextId("apps-option"); option.tabIndex = -1; });
+    this.input.addEventListener("input", this.onInput);
+    this.input.addEventListener("keydown", this.onKeyDown);
+    this.listbox.addEventListener("click", this.onClick);
+    document.addEventListener("click", this.onDocumentClick);
+  }
+  disconnectedCallback(): void {
+    this.input?.removeEventListener("input", this.onInput);
+    this.input?.removeEventListener("keydown", this.onKeyDown);
+    this.listbox?.removeEventListener("click", this.onClick);
+    document.removeEventListener("click", this.onDocumentClick);
+    this.input = undefined;
+    this.listbox = undefined;
+  }
+  open(): void { if (this.input && this.listbox) { this.listbox.hidden = false; this.input.setAttribute("aria-expanded", "true"); } }
+  close(): void { if (this.input && this.listbox) { this.listbox.hidden = true; this.input.setAttribute("aria-expanded", "false"); this.input.removeAttribute("aria-activedescendant"); this.activeIndex = -1; } }
+  private options = (): HTMLElement[] => [...(this.listbox?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])].filter(option => !option.hidden);
+  private select(option: HTMLElement): void {
+    if (!this.input) return;
+    const label = option.textContent?.trim() ?? "";
+    const value = option.dataset.value ?? label;
+    this.input.value = label;
+    this.input.dataset.value = value;
+    for (const item of this.listbox?.querySelectorAll<HTMLElement>('[role="option"]') ?? []) item.setAttribute("aria-selected", String(item === option));
+    this.dispatchEvent(new CustomEvent<AppsComboboxChangeDetail>("apps-combobox-change", { bubbles: true, detail: { value, label } }));
+    this.close();
+  }
+  private activate(index: number): void {
+    const options = this.options();
+    if (!this.input || !options.length) return;
+    this.activeIndex = (index + options.length) % options.length;
+    this.input.setAttribute("aria-activedescendant", options[this.activeIndex].id);
+    options[this.activeIndex].scrollIntoView?.({ block: "nearest" });
+  }
+  private onInput = (): void => {
+    const query = this.input?.value.trim().toLocaleLowerCase() ?? "";
+    for (const option of this.listbox?.querySelectorAll<HTMLElement>('[role="option"]') ?? []) option.hidden = query.length > 0 && !(option.textContent ?? "").toLocaleLowerCase().includes(query);
+    this.activeIndex = -1;
+    this.open();
+  };
+  private onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key === "Escape") { this.close(); return; }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); this.open(); this.activate(this.activeIndex + (event.key === "ArrowDown" ? 1 : -1)); return; }
+    if (event.key === "Enter" && this.activeIndex >= 0) { event.preventDefault(); const option = this.options()[this.activeIndex]; if (option) this.select(option); }
+  };
+  private onClick = (event: Event): void => { const option = (event.target as Element).closest<HTMLElement>('[role="option"]'); if (option && this.contains(option)) this.select(option); };
+  private onDocumentClick = (event: Event): void => { if (!this.contains(event.target as Node)) this.close(); };
+}
+
+class AppsTagInputElement extends HTMLElement {
+  private input?: HTMLInputElement;
+  private region?: HTMLElement;
+  connectedCallback(): void {
+    this.classList.add("apps-tag-input");
+    queueMicrotask(() => { if (this.isConnected) this.initialize(); });
+  }
+  disconnectedCallback(): void {
+    this.input?.removeEventListener("keydown", this.onKeyDown);
+    this.region?.removeEventListener("click", this.onClick);
+    this.input = undefined;
+    this.region = undefined;
+  }
+  get values(): string[] { return [...(this.region?.querySelectorAll<HTMLElement>(".apps-tag[data-value]") ?? [])].map(tag => tag.dataset.value ?? "").filter(Boolean); }
+  add(value: string): void {
+    const normalized = value.trim();
+    if (!normalized || this.values.some(existing => existing.toLocaleLowerCase() === normalized.toLocaleLowerCase()) || !this.region) return;
+    const tag = document.createElement("span");
+    tag.className = "apps-tag";
+    tag.dataset.value = normalized;
+    const label = document.createElement("span");
+    label.textContent = normalized;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.dataset.appsTagRemove = "";
+    remove.setAttribute("aria-label", `Remove ${normalized}`);
+    remove.textContent = "×";
+    tag.append(label, remove);
+    const name = this.getAttribute("name");
+    if (name) {
+      const hidden = document.createElement("input");
+      hidden.type = "hidden";
+      hidden.name = name;
+      hidden.value = normalized;
+      hidden.dataset.appsTagValue = "";
+      tag.append(hidden);
+    } else tag.dataset.appsTagValue = "";
+    this.region.append(tag);
+    this.emitChange();
+  }
+  removeTag(value: string): void {
+    const tag = [...(this.region?.querySelectorAll<HTMLElement>(".apps-tag") ?? [])].find(item => item.dataset.value === value);
+    if (!tag) return;
+    tag.remove();
+    this.emitChange();
+  }
+  private initialize(): void {
+    if (this.input || this.region) return;
+    this.input = this.querySelector<HTMLInputElement>('input:not([type="hidden"])') ?? undefined;
+    this.region = this.querySelector<HTMLElement>("[data-apps-tags]") ?? undefined;
+    if (!this.input) return;
+    if (!this.region) {
+      this.region = document.createElement("div");
+      this.region.dataset.appsTags = "";
+      this.prepend(this.region);
+    }
+    this.input.classList.add("apps-tag-input__input");
+    this.input.addEventListener("keydown", this.onKeyDown);
+    this.region.addEventListener("click", this.onClick);
+    for (const value of (this.getAttribute("value") ?? "").split(",")) this.add(value);
+  }
+  private emitChange(): void { this.dispatchEvent(new CustomEvent<AppsTagsChangeDetail>("apps-tags-change", { bubbles: true, detail: { values: this.values } })); }
+  private onKeyDown = (event: KeyboardEvent): void => {
+    if (!this.input) return;
+    if ((event.key === "Enter" || event.key === ",") && this.input.value.trim()) { event.preventDefault(); this.add(this.input.value); this.input.value = ""; }
+    else if (event.key === "Backspace" && !this.input.value) { const last = this.values.at(-1); if (last) this.removeTag(last); }
+  };
+  private onClick = (event: Event): void => {
+    const button = (event.target as Element).closest<HTMLButtonElement>("[data-apps-tag-remove]");
+    const tag = button?.closest<HTMLElement>(".apps-tag");
+    if (tag?.dataset.value) { this.removeTag(tag.dataset.value); this.input?.focus(); }
+  };
+}
+
+class AppsExpandableTableElement extends HTMLElement {
+  connectedCallback(): void {
+    this.addEventListener("click", this.onClick);
+    for (const trigger of this.querySelectorAll<HTMLElement>("[data-row-toggle][aria-controls]")) {
+      const row = document.getElementById(trigger.getAttribute("aria-controls") ?? "");
+      trigger.setAttribute("aria-expanded", String(row ? !row.hidden : false));
+    }
+  }
+  disconnectedCallback(): void { this.removeEventListener("click", this.onClick); }
+  private onClick = (event: Event): void => {
+    const trigger = (event.target as Element).closest<HTMLElement>("[data-row-toggle][aria-controls]");
+    if (!trigger || !this.contains(trigger)) return;
+    const id = trigger.getAttribute("aria-controls") ?? "";
+    const row = document.getElementById(id);
+    if (!row || !this.contains(row)) return;
+    row.hidden = !row.hidden;
+    trigger.setAttribute("aria-expanded", String(!row.hidden));
+    this.dispatchEvent(new CustomEvent<AppsRowToggleDetail>("apps-row-toggle", { bubbles: true, detail: { id, expanded: !row.hidden } }));
+  };
+}
+
 export function showAppsToast(detail: AppsToastDetail): void { document.dispatchEvent(new CustomEvent("apps-toast", { detail })); }
 export function registerAppsUi(): void {
-  const elements: Record<string, CustomElementConstructor> = { "apps-tabs": AppsTabsElement, "apps-dialog-trigger": AppsDialogTriggerElement, "apps-toast-region": AppsToastRegionElement, "apps-sortable-table": AppsSortableTableElement };
+  const elements: Record<string, CustomElementConstructor> = {
+    "apps-button": AppsButtonElement,
+    "apps-icon-button": AppsIconButtonElement,
+    "apps-badge": AppsBadgeElement,
+    "apps-alert": AppsAlertElement,
+    "apps-card": AppsCardElement,
+    "apps-empty-state": AppsEmptyStateElement,
+    "apps-tabs": AppsTabsElement,
+    "apps-dialog-trigger": AppsDialogTriggerElement,
+    "apps-toast-region": AppsToastRegionElement,
+    "apps-sortable-table": AppsSortableTableElement,
+    "apps-tooltip": AppsTooltipElement,
+    "apps-menu": AppsMenuElement,
+    "apps-combobox": AppsComboboxElement,
+    "apps-tag-input": AppsTagInputElement,
+    "apps-expandable-table": AppsExpandableTableElement,
+  };
   for (const [name, ctor] of Object.entries(elements)) if (!customElements.get(name)) customElements.define(name, ctor);
 }
 registerAppsUi();
 
-declare global { interface HTMLElementTagNameMap { "apps-tabs": AppsTabsElement; "apps-dialog-trigger": AppsDialogTriggerElement; "apps-toast-region": AppsToastRegionElement; "apps-sortable-table": AppsSortableTableElement; } }
+declare global {
+  interface HTMLElementTagNameMap {
+    "apps-button": AppsButtonElement;
+    "apps-icon-button": AppsIconButtonElement;
+    "apps-badge": AppsBadgeElement;
+    "apps-alert": AppsAlertElement;
+    "apps-card": AppsCardElement;
+    "apps-empty-state": AppsEmptyStateElement;
+    "apps-tabs": AppsTabsElement;
+    "apps-dialog-trigger": AppsDialogTriggerElement;
+    "apps-toast-region": AppsToastRegionElement;
+    "apps-sortable-table": AppsSortableTableElement;
+    "apps-tooltip": AppsTooltipElement;
+    "apps-menu": AppsMenuElement;
+    "apps-combobox": AppsComboboxElement;
+    "apps-tag-input": AppsTagInputElement;
+    "apps-expandable-table": AppsExpandableTableElement;
+  }
+  interface HTMLElementEventMap {
+    "apps-theme-change": CustomEvent<AppsThemeChangeDetail>;
+    "apps-tab-change": CustomEvent<AppsTabChangeDetail>;
+    "apps-sort-change": CustomEvent<AppsSortChangeDetail>;
+    "apps-combobox-change": CustomEvent<AppsComboboxChangeDetail>;
+    "apps-menu-select": CustomEvent<AppsMenuSelectDetail>;
+    "apps-tags-change": CustomEvent<AppsTagsChangeDetail>;
+    "apps-row-toggle": CustomEvent<AppsRowToggleDetail>;
+  }
+  interface DocumentEventMap { "apps-toast": CustomEvent<AppsToastDetail>; }
+}

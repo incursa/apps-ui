@@ -25,6 +25,18 @@ public sealed class ShowcaseSmokeTests : IClassFixture<WebApplicationFactory<Pro
     }
 
     [Fact]
+    public async Task GalleryRendersRazorPrimitivesAndInteractiveWebComponents()
+    {
+        string html = await client.GetStringAsync("/Home/Gallery", TestContext.Current.CancellationToken);
+        html.ShouldContain("<section class=\"apps-card apps-stack\">");
+        html.ShouldContain("aria-label=\"Component help\"");
+        html.ShouldContain("apps-icon-btn");
+        html.ShouldContain("<apps-combobox>");
+        html.ShouldContain("<apps-menu>");
+        html.ShouldNotContain("<apps-card");
+    }
+
+    [Fact]
     public async Task StaticAssetsRenderInProduction()
     {
         await using WebApplicationFactory<Program> productionFactory = factory.WithWebHostBuilder(builder => builder.UseEnvironment("Production"));
