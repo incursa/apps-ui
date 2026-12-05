@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc.ViewEngines;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Options;
+using System.Text;
 using System.Text.Encodings.Web;
 
 namespace Incursa.Apps.UI.AspNetCore;
@@ -53,9 +54,15 @@ public sealed class RazorMcpAppRenderer(
     {
         string basePath = assetOptions.Value.AssetBasePath.Trim('/');
         string css = await ReadAssetAsync($"{basePath}/apps-ui.css", cancellationToken);
-        string script = await ReadAssetAsync($"{basePath}/apps-ui.js", cancellationToken);
-        foreach (string path in options.InlineScriptPaths) script += "\n" + await ReadAssetAsync(path.TrimStart('/'), cancellationToken);
-        return $"<style>{css.Replace("</style", "<\\/style", StringComparison.OrdinalIgnoreCase)}</style><script type=\"module\">{script.Replace("</script", "<\\/script", StringComparison.OrdinalIgnoreCase)}</script>";
+        StringBuilder assets = new($"<style>{css.Replace("</style", "<\\/style", StringComparison.OrdinalIgnoreCase)}</style>");
+        foreach (string path in new[] { $"{basePath}/apps-ui.js" }.Concat(options.InlineScriptPaths))
+        {
+            string script = await ReadAssetAsync(path.TrimStart('/'), cancellationToken);
+            assets.Append("<script type=\"module\">")
+                .Append(script.Replace("</script", "<\\/script", StringComparison.OrdinalIgnoreCase))
+                .Append("</script>");
+        }
+        return assets.ToString();
     }
 
     private async Task<string> ReadAssetAsync(string path, CancellationToken cancellationToken)

@@ -46,7 +46,6 @@ app.MapStaticAssets();
 app.UseRouting();
 app.MapGet("/health", () => Results.Json(new { status = "ok", server = "incursa-apps-ui-showcase", data = "synthetic" }));
 app.MapGet("/api/customers", (DemoStore store, string? q, int page = 1, int pageSize = 10) => Results.Json(store.SearchCustomers(q, page, pageSize)));
-app.MapPost("/api/reset", (DemoStore store) => { store.Reset(); return Results.NoContent(); });
 app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
 app.MapMcp("/mcp");
 app.Run();

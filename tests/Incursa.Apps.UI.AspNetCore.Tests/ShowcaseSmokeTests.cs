@@ -86,4 +86,30 @@ public sealed class ShowcaseSmokeTests : IClassFixture<WebApplicationFactory<Pro
         result.StructuredContent.HasValue.ShouldBeTrue();
         result.StructuredContent.Value.GetProperty("Total").GetInt32().ShouldBe(1);
     }
+
+    [Fact]
+    public void CustomerToolValidatesEditsAndKeepsExistingBusinessFields()
+    {
+        DemoStore store = new();
+        ShowcaseTools tools = new(store);
+        tools.SaveCustomer("Invalid", "not-an-email", id: "C-001").IsError.ShouldBe(true);
+        tools.SaveCustomer("Duplicate", "finance@bluepeak.example", id: "C-001").IsError.ShouldBe(true);
+        tools.SaveCustomer("Missing", "missing@example.test", id: "C-999").IsError.ShouldBe(true);
+        var result = tools.SaveCustomer("Aster Updated", "ops@aster.example", "Review", "C-001");
+        result.IsError.ShouldNotBe(true);
+        store.FindCustomer("C-001").ShouldBe(new Customer("C-001", "Aster Updated", "ops@aster.example", "Review", "West", 12450m));
+    }
+
+    [Fact]
+    public async Task StandaloneCustomerMutationRequiresAntiforgeryToken()
+    {
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["Input.Name"] = "Without a token",
+            ["Input.Email"] = "no-token@example.test",
+            ["Input.Status"] = "Active",
+        });
+        using HttpResponseMessage response = await client.PostAsync("/Home/NewCustomer", form, TestContext.Current.CancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
 }

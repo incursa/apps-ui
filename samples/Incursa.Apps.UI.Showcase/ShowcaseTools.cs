@@ -2,6 +2,7 @@ using ModelContextProtocol.Extensions.Apps;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 
 namespace Incursa.Apps.UI.Showcase;
@@ -31,8 +32,16 @@ public sealed class ShowcaseTools(DemoStore store)
     [McpServerTool(Name = "save_demo_customer")]
     [McpAppUi(ResourceUri = "ui://incursa-apps-ui/dashboard")]
     [Description("Create or edit a synthetic customer. This never touches production data.")]
-    public CallToolResult SaveCustomer(string? id, string name, string email, string status = "Active") =>
-        Result("Synthetic customer saved.", store.UpsertCustomer(id, name, email, status));
+    public CallToolResult SaveCustomer(string name, string email, string status = "Active", string? id = null)
+    {
+        CustomerInput input = new() { Name = name, Email = email, Status = status };
+        List<ValidationResult> errors = [];
+        if (!Validator.TryValidateObject(input, new ValidationContext(input), errors, validateAllProperties: true))
+            return Error(string.Join(" ", errors.Select(error => error.ErrorMessage)));
+
+        CustomerSaveResult result = store.SaveCustomer(id, input);
+        return result.Customer is { } saved ? Result("Synthetic customer saved.", saved) : Error(result.Error!);
+    }
 
     [McpServerTool(Name = "reset_demo_data")]
     [Description("Reset the deterministic synthetic showcase records.")]
@@ -42,5 +51,11 @@ public sealed class ShowcaseTools(DemoStore store)
     {
         Content = [new TextContentBlock { Text = message }],
         StructuredContent = JsonSerializer.SerializeToElement(value),
+    };
+
+    private static CallToolResult Error(string message) => new()
+    {
+        IsError = true,
+        Content = [new TextContentBlock { Text = message }],
     };
 }

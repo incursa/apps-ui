@@ -1,0 +1,9 @@
+@{ ViewData["Title"] = "Reset demo data"; }
+<apps-card as="section" class="apps-stack">
+  <h1 class="apps-heading">Reset demo data</h1>
+  <p>This restores the seed records and removes edits made by anyone using this showcase instance.</p>
+  <form asp-action="ResetDemo" method="post" class="apps-cluster">
+    <apps-button type="submit" tone="danger">Confirm reset</apps-button>
+    <a asp-action="Index">Cancel</a>
+  </form>
+</apps-card>

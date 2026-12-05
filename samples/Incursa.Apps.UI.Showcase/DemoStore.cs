@@ -20,26 +20,83 @@ public sealed class DemoStore
     public IReadOnlyList<DemoTask> Tasks { get { lock (gate) return [.. tasks]; } }
     public IReadOnlyList<Invoice> Invoices { get { lock (gate) return [.. invoices]; } }
 
-    public PagedResult<Customer> SearchCustomers(string? query, int page, int pageSize)
+    private int nextCustomerNumber;
+
+    public Customer? FindCustomer(string id)
     {
-        page = Math.Max(1, page); pageSize = Math.Clamp(pageSize, 1, 50);
+        lock (gate) return customers.Find(x => x.Id == id);
+    }
+
+    public PagedResult<Customer> SearchCustomers(string? query, int page, int pageSize, string sort = "name", bool descending = false)
+    {
+        pageSize = Math.Clamp(pageSize, 1, 50);
+        query = query?.Trim();
         lock (gate)
         {
             IEnumerable<Customer> filtered = customers;
-            if (!string.IsNullOrWhiteSpace(query)) filtered = filtered.Where(x => x.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || x.Email.Contains(query, StringComparison.OrdinalIgnoreCase));
-            Customer[] materialized = [.. filtered.OrderBy(x => x.Name)];
+            if (!string.IsNullOrWhiteSpace(query))
+                filtered = filtered.Where(x => x.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || x.Email.Contains(query, StringComparison.OrdinalIgnoreCase));
+
+            IOrderedEnumerable<Customer> ordered = sort switch
+            {
+                "status" => Order(filtered, x => x.Status, descending, StringComparer.OrdinalIgnoreCase),
+                "region" => Order(filtered, x => x.Region, descending, StringComparer.OrdinalIgnoreCase),
+                "balance" => Order(filtered, x => x.Balance, descending),
+                _ => Order(filtered, x => x.Name, descending, StringComparer.OrdinalIgnoreCase),
+            };
+            Customer[] materialized = [.. ordered.ThenBy(x => x.Id, StringComparer.Ordinal)];
+            page = Math.Clamp(page, 1, Math.Max(1, (materialized.Length + pageSize - 1) / pageSize));
             return new PagedResult<Customer>([.. materialized.Skip((page - 1) * pageSize).Take(pageSize)], page, pageSize, materialized.Length);
         }
     }
 
-    public Customer UpsertCustomer(string? id, string name, string email, string status)
+    private static IOrderedEnumerable<Customer> Order<TKey>(
+        IEnumerable<Customer> source, Func<Customer, TKey> key, bool descending, IComparer<TKey>? comparer = null) =>
+        descending ? source.OrderByDescending(key, comparer) : source.OrderBy(key, comparer);
+
+    public CustomerSaveResult SaveCustomer(string? id, CustomerInput input)
     {
         lock (gate)
         {
-            Customer value = new(id ?? $"C-{customers.Count + 1:000}", name, email, status, "North America", 0m);
-            int index = customers.FindIndex(x => x.Id == value.Id);
-            if (index >= 0) customers[index] = value; else customers.Add(value);
-            return value;
+            int index = id is null ? -1 : customers.FindIndex(x => x.Id == id);
+            if (id is not null && index < 0) return new(null, "Customer not found.");
+
+            string email = input.Email.Trim();
+            if (customers.Any(x => x.Id != id && x.Email.Equals(email, StringComparison.OrdinalIgnoreCase)))
+                return new(null, "A customer already uses that email.");
+
+            Customer value;
+            if (index >= 0)
+            {
+                value = customers[index] with { Name = input.Name.Trim(), Email = email, Status = input.Status };
+                customers[index] = value;
+            }
+            else
+            {
+                value = new($"C-{nextCustomerNumber++:000}", input.Name.Trim(), email, input.Status, "North America", 0m);
+                customers.Add(value);
+            }
+            return new(value, null);
+        }
+    }
+
+    public bool UpdateTask(string id, string status)
+    {
+        if (status is not ("Ready" or "In progress" or "Blocked" or "Done")) return false;
+        lock (gate)
+        {
+            int index = tasks.FindIndex(task => task.Id == id);
+            if (index < 0) return false;
+            DemoTask task = tasks[index];
+            int delta = (status == "Done" ? 1 : 0) - (task.Status == "Done" ? 1 : 0);
+            int projectIndex = projects.FindIndex(project => project.Id == task.ProjectId);
+            if (delta != 0 && projectIndex >= 0)
+            {
+                Project project = projects[projectIndex];
+                projects[projectIndex] = project with { CompletedTasks = project.CompletedTasks + delta };
+            }
+            tasks[index] = task with { Status = status };
+            return true;
         }
     }
 
@@ -55,6 +112,7 @@ public sealed class DemoStore
                 new("C-004", "Delta Civic", "ap@deltacivic.example", "Paused", "West", 0m),
                 new("C-005", "Evergreen Transit", "team@evergreen.example", "Active", "North", 19750m),
             ];
+            nextCustomerNumber = customers.Count + 1;
             projects =
             [
                 new("P-101", "C-001", "Field Operations Portal", "On track", 18, 24),
@@ -76,3 +134,5 @@ public sealed class DemoStore
         }
     }
 }
+
+public sealed record CustomerSaveResult(Customer? Customer, string? Error);

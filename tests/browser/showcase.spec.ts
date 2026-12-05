@@ -1,15 +1,66 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-test("dashboard renders and table sorting remains semantic", async ({ page }) => {
+test("dashboard search, sorting and pagination work without JavaScript", async ({ browser, baseURL, isMobile }) => {
+  const context = await browser.newContext({ baseURL, javaScriptEnabled: false, viewport: isMobile ? { width: 412, height: 840 } : undefined });
+  const page = await context.newPage();
+  try {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Business dashboard" })).toBeVisible();
-  const table = page.getByRole("table");
-  await expect(table).toBeVisible();
-  await page.getByRole("columnheader", { name: "Customer" }).click();
+  const table = page.getByRole("table", { name: "Customers" });
   await expect(table.locator("tbody tr").first()).toContainText("Aster Works");
-  await page.getByRole("columnheader", { name: "Customer" }).click();
+  await table.getByRole("link", { name: "Customer", exact: true }).click();
   await expect(table.locator("tbody tr").first()).toContainText("Evergreen Transit");
+  await page.getByRole("link", { name: "Next" }).click();
+  await expect(page.getByText("Page 2 of", { exact: false })).toBeVisible();
+  await page.getByRole("searchbox", { name: "Name or email" }).fill("Aster");
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(table.getByRole("link", { name: "Aster Works" })).toBeVisible();
+  await page.getByRole("searchbox", { name: "Name or email" }).fill("no-such-customer");
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(page.getByText("No customers match your search.")).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("Razor creates and edits a customer, and preserves the stored value on validation failure", async ({ page, request }, testInfo) => {
+  const suffix = testInfo.project.name;
+  const name = `Canary Razor ${suffix}`;
+  const email = `razor-${suffix}@example.test`;
+  await page.goto("/");
+  await page.getByRole("link", { name: "New customer" }).click();
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("Email").fill("ops@aster.example");
+  await page.getByRole("button", { name: "Save customer" }).click();
+  await expect(page.getByText("A customer already uses that email.")).toBeVisible();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(name);
+  await page.getByLabel("Email").fill(email);
+  await page.getByRole("button", { name: "Save customer" }).click();
+  await expect(page.getByRole("heading", { name })).toBeVisible();
+  await expect(page.getByText("Customer saved.")).toBeVisible();
+
+  await page.getByLabel("Status").selectOption("Paused");
+  await page.getByRole("button", { name: "Save customer" }).click();
+  await expect(page.getByText("Customer saved.")).toBeVisible();
+  const saved = await request.get(`/api/customers?q=${encodeURIComponent(email)}`);
+  expect((await saved.json()).items).toMatchObject([{ name, email, status: "Paused" }]);
+});
+
+test("dashboard displays invoices and saves a task status", async ({ page }, testInfo) => {
+  const first = testInfo.project.name === "chromium";
+  const project = first ? "Field Operations Portal" : "Invoice Modernization";
+  const task = first ? "Validate mobile navigation" : "Review exception workflow";
+  await page.goto("/");
+  await expect(page.getByRole("table", { name: "Invoices" }).getByText("INV-1001")).toBeVisible();
+  const panel = page.locator("details").filter({ hasText: project });
+  await panel.locator("summary").click();
+  await panel.getByRole("combobox", { name: `Status for ${task}` }).selectOption("Done");
+  await panel.getByRole("button", { name: "Update task" }).click();
+  await expect(page.getByText("Task updated.")).toBeVisible();
+  await panel.locator("summary").click();
+  await expect(panel.getByRole("combobox", { name: `Status for ${task}` })).toHaveValue("Done");
 });
 
 test("gallery tabs support keyboard navigation", async ({ page }) => {

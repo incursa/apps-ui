@@ -1,3 +1,45 @@
-@inject DemoStore Store
 @{ Layout = null; }
-<main class="apps-page apps-stack"><header><h1 class="apps-heading">Synthetic business dashboard</h1><p class="apps-muted">Razor-rendered MCP App resource.</p></header><section class="apps-grid"><article class="apps-card apps-metric"><span class="apps-metric__label">Customers</span><strong class="apps-metric__value">@Store.Customers.Count</strong></article><article class="apps-card apps-metric"><span class="apps-metric__label">Projects</span><strong class="apps-metric__value">@Store.Projects.Count</strong></article></section><div class="apps-table-wrap"><table class="apps-table"><thead><tr><th>Customer</th><th>Status</th></tr></thead><tbody>@foreach (var item in Store.Customers) { <tr><td>@item.Name</td><td><span class="apps-badge" data-tone="success">@item.Status</span></td></tr> }</tbody></table></div></main><apps-toast-region></apps-toast-region>
+<main class="apps-page apps-stack" data-customer-app>
+  <h1 class="apps-heading">Synthetic business dashboard</h1>
+  <p class="apps-muted" role="status" data-customer-status>Connecting to the MCP host…</p>
+  <p class="apps-alert" data-tone="danger" role="alert" data-customer-error hidden></p>
+  <apps-card as="section" class="apps-stack" aria-labelledby="embedded-customers">
+    <h2 class="apps-heading" id="embedded-customers">Customers</h2>
+    <form data-customer-search>
+      <fieldset class="apps-cluster" disabled>
+        <legend class="apps-visually-hidden">Search customers</legend>
+        <label class="apps-field"><span class="apps-label">Name or email</span><input class="apps-input" type="search" name="query" /></label>
+        <button type="submit" class="apps-btn" data-variant="secondary">Search</button>
+      </fieldset>
+    </form>
+    <div class="apps-table-wrap" role="region" aria-label="Customer results" tabindex="0">
+      <table class="apps-table" aria-label="Customers">
+        <thead><tr><th scope="col">Customer</th><th scope="col">Email</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+        <tbody data-customer-rows></tbody>
+      </table>
+    </div>
+    <p class="apps-empty" data-customer-empty hidden>No customers match your search.</p>
+    <nav class="apps-pagination" aria-label="Customer pages">
+      <button type="button" class="apps-btn" data-variant="secondary" data-customer-previous disabled>Previous</button>
+      <span data-customer-page>Page 1 of 1</span>
+      <button type="button" class="apps-btn" data-variant="secondary" data-customer-next disabled>Next</button>
+    </nav>
+  </apps-card>
+  <apps-card as="section" aria-labelledby="customer-editor">
+    <h2 class="apps-heading" id="customer-editor" tabindex="-1" data-customer-editor>New customer</h2>
+    <form data-customer-form>
+      <fieldset class="apps-stack" disabled>
+        <legend class="apps-visually-hidden">Customer fields</legend>
+        <input name="id" type="hidden" />
+        <label class="apps-field"><span class="apps-label">Name</span><input class="apps-input" name="name" required maxlength="100" /></label>
+        <label class="apps-field"><span class="apps-label">Email</span><input class="apps-input" name="email" type="email" required maxlength="254" /></label>
+        <label class="apps-field"><span class="apps-label">Status</span><select class="apps-select" name="status"><option>Active</option><option>Review</option><option>Paused</option></select></label>
+        <div class="apps-cluster">
+          <button class="apps-btn" type="submit">Save customer</button>
+          <button class="apps-btn" data-variant="secondary" type="button" data-customer-clear hidden>Cancel edit</button>
+        </div>
+      </fieldset>
+    </form>
+  </apps-card>
+</main>
+<apps-toast-region></apps-toast-region>

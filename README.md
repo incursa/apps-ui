@@ -36,6 +36,8 @@ Run the showcase:
 dotnet run --project samples/Incursa.Apps.UI.Showcase -f net10.0
 ```
 
+On the dashboard, search and sort customers, create or edit a record, update a project task, and review invoices. Open the same customer workflow in an MCP host with `open_business_dashboard`. The embedded form uses the MCP tools for reads and writes. Both hosts use the same in-memory synthetic data, which resets when the showcase restarts or when an operator confirms **Reset demo data**.
+
 The public surface has three equivalent layers:
 
 - `apps-*` CSS classes for direct control and JavaScript-free markup.

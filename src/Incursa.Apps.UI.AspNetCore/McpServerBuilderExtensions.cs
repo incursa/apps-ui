@@ -13,8 +13,17 @@ public static class McpServerBuilderExtensions
         builder.Services.AddSingleton(serviceProvider =>
         {
             McpServerResource resource = McpServerResource.Create(
-                async (CancellationToken cancellationToken) => await serviceProvider.GetRequiredService<IRazorMcpAppRenderer>().RenderAsync(
-                    options.ViewName, options.Model, new RazorMcpAppRenderOptions { Title = options.Title, AssetMode = options.AssetMode, InlineScriptPaths = options.InlineScriptPaths }, cancellationToken),
+                async (CancellationToken cancellationToken) =>
+                {
+                    await using AsyncServiceScope scope = serviceProvider.CreateAsyncScope();
+                    IRazorMcpAppRenderer renderer = scope.ServiceProvider.GetRequiredService<IRazorMcpAppRenderer>();
+                    return await renderer.RenderAsync(options.ViewName, options.Model, new RazorMcpAppRenderOptions
+                    {
+                        Title = options.Title,
+                        AssetMode = options.AssetMode,
+                        InlineScriptPaths = options.InlineScriptPaths,
+                    }, cancellationToken);
+                },
                 new McpServerResourceCreateOptions
                 {
                     UriTemplate = options.Uri,

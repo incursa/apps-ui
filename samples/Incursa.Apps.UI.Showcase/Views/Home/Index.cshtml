@@ -1,15 +1,73 @@
-@model DemoStore
-@{ ViewData["Title"] = "Business dashboard"; var openTotal = Model.Invoices.Where(x => x.Status != "Paid").Sum(x => x.Amount); }
+@model CustomerDashboard
+@{
+    ViewData["Title"] = "Business dashboard";
+    var openTotal = Model.Invoices.Where(x => x.Status != "Paid").Sum(x => x.Amount);
+    var columns = new[] { ("name", "Customer"), ("status", "Status"), ("region", "Region"), ("balance", "Balance") };
+}
 <div class="apps-stack">
-  <div class="apps-toolbar"><div><h1 class="apps-heading">Business dashboard</h1><p class="apps-muted">Deterministic synthetic data for browser and MCP App verification.</p></div><div class="apps-cluster"><apps-dialog-trigger target="#new-customer"><apps-button>New customer</apps-button></apps-dialog-trigger><apps-button variant="secondary" data-demo-save data-fail="true">Test failure</apps-button></div></div>
+  <div class="apps-toolbar">
+    <h1 class="apps-heading">Business dashboard</h1>
+    <div class="apps-cluster">
+      <a asp-action="NewCustomer" class="apps-btn">New customer</a>
+      <a asp-action="ResetDemo" class="apps-btn" data-variant="secondary">Reset demo data</a>
+    </div>
+  </div>
+  @if (TempData["Feedback"] is string feedback) { <apps-alert tone="info">@feedback</apps-alert> }
   <section class="apps-grid" aria-label="Summary metrics">
-    <article class="apps-card apps-metric"><span class="apps-metric__label">Customers</span><strong class="apps-metric__value">@Model.Customers.Count</strong></article>
-    <article class="apps-card apps-metric"><span class="apps-metric__label">Active projects</span><strong class="apps-metric__value">@Model.Projects.Count</strong></article>
-    <article class="apps-card apps-metric"><span class="apps-metric__label">Open invoices</span><strong class="apps-metric__value">@openTotal.ToString("C0")</strong></article>
+    <apps-card as="article" class="apps-metric"><span class="apps-metric__label">Customers</span><strong class="apps-metric__value">@Model.CustomerCount</strong></apps-card>
+    <apps-card as="article" class="apps-metric"><span class="apps-metric__label">Projects</span><strong class="apps-metric__value">@Model.Projects.Count</strong></apps-card>
+    <apps-card as="article" class="apps-metric"><span class="apps-metric__label">Open invoices</span><strong class="apps-metric__value">@openTotal.ToString("C0")</strong></apps-card>
   </section>
-  <section class="apps-card apps-stack"><div class="apps-toolbar"><h2 class="apps-heading">Customers</h2><label class="apps-field"><span class="apps-label">Search</span><input class="apps-input" type="search" placeholder="Name or email" /></label></div>
-    <apps-sortable-table><div class="apps-table-wrap"><table class="apps-table"><thead><tr><th data-sort="name">Customer</th><th data-sort="status">Status</th><th data-sort="region">Region</th><th data-sort="balance" data-type="number">Balance</th></tr></thead><tbody>@foreach (var customer in Model.Customers) { <tr><td><a asp-action="Customer" asp-route-id="@customer.Id">@customer.Name</a><div class="apps-muted">@customer.Email</div></td><td><span class="apps-badge" data-tone="@(customer.Status == "Active" ? "success" : "warning")">@customer.Status</span></td><td>@customer.Region</td><td data-value="@customer.Balance">@customer.Balance.ToString("C0")</td></tr> }</tbody></table></div></apps-sortable-table>
-    <nav class="apps-pagination" aria-label="Customer pages"><button class="apps-btn" data-variant="secondary" disabled>Previous</button><span>Page 1 of 1</span><button class="apps-btn" data-variant="secondary" disabled>Next</button></nav>
-  </section>
+  <apps-card as="section" class="apps-stack" aria-labelledby="customers-heading">
+    <h2 class="apps-heading" id="customers-heading">Customers</h2>
+    <form asp-action="Index" method="get" class="apps-cluster" aria-label="Search customers">
+      <label class="apps-field"><span class="apps-label">Name or email</span><input class="apps-input" name="q" type="search" value="@Model.Query" /></label>
+      <input type="hidden" name="sort" value="@Model.Sort" />
+      <input type="hidden" name="descending" value="@Model.Descending.ToString().ToLowerInvariant()" />
+      <apps-button type="submit" variant="secondary">Search</apps-button>
+      @if (!string.IsNullOrWhiteSpace(Model.Query)) { <a asp-action="Index">Clear search</a> }
+    </form>
+    @if (Model.Results.Total == 0)
+    {
+      <apps-empty-state>No customers match your search.</apps-empty-state>
+    }
+    else
+    {
+      <div class="apps-table-wrap" role="region" aria-label="Customer results" tabindex="0">
+        <table class="apps-table" aria-label="Customers">
+          <thead><tr>
+            @foreach (var (key, label) in columns)
+            {
+              var current = Model.Sort == key;
+              <th scope="col" aria-sort="@(current ? (Model.Descending ? "descending" : "ascending") : null)">
+                <a asp-action="Index" asp-route-q="@Model.Query" asp-route-sort="@key" asp-route-descending="@(current && !Model.Descending)"> @label </a>
+              </th>
+            }
+          </tr></thead>
+          <tbody>
+            @foreach (var customer in Model.Results.Items)
+            {
+              <tr>
+                <td><a asp-action="Customer" asp-route-id="@customer.Id">@customer.Name</a><div class="apps-muted">@customer.Email</div></td>
+                <td><apps-badge tone="@(customer.Status == "Active" ? "success" : "warning")">@customer.Status</apps-badge></td>
+                <td>@customer.Region</td><td>@customer.Balance.ToString("C0")</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <nav class="apps-pagination" aria-label="Customer pages">
+        @if (Model.Results.Page > 1)
+        {
+          <a class="apps-btn" data-variant="secondary" asp-action="Index" asp-route-q="@Model.Query" asp-route-sort="@Model.Sort" asp-route-descending="@Model.Descending" asp-route-page="@(Model.Results.Page - 1)">Previous</a>
+        }
+        <span>Page @Model.Results.Page of @Model.PageCount</span>
+        @if (Model.Results.Page < Model.PageCount)
+        {
+          <a class="apps-btn" data-variant="secondary" asp-action="Index" asp-route-q="@Model.Query" asp-route-sort="@Model.Sort" asp-route-descending="@Model.Descending" asp-route-page="@(Model.Results.Page + 1)">Next</a>
+        }
+      </nav>
+    }
+  </apps-card>
+  <partial name="_ProjectsAndInvoices" model="Model" />
 </div>
-<dialog class="apps-dialog" id="new-customer"><form method="dialog"><header class="apps-dialog__header"><h2 class="apps-heading">New customer</h2></header><div class="apps-dialog__body apps-stack"><label class="apps-field"><span class="apps-label">Name</span><input class="apps-input" required /></label><label class="apps-field"><span class="apps-label">Email</span><input class="apps-input" type="email" required /></label></div><footer class="apps-dialog__footer"><button class="apps-btn" data-variant="secondary" value="cancel">Cancel</button><button class="apps-btn" value="default" data-demo-save>Save</button></footer></form></dialog>
