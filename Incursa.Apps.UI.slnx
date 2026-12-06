@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/Incursa.Apps.UI.AspNetCore/Incursa.Apps.UI.AspNetCore.csproj" />
+  <Project Path="samples/Incursa.Apps.UI.Showcase/Incursa.Apps.UI.Showcase.csproj" />
+  <Project Path="tests/Incursa.Apps.UI.AspNetCore.Tests/Incursa.Apps.UI.AspNetCore.Tests.csproj" />
+</Solution>

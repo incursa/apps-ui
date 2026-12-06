@@ -1,0 +1,30 @@
+{
+  "name": "incursa-apps-ui-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "samples/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @incursa/apps-ui && node scripts/sync-rcl-assets.mjs && npm run build -w incursa-apps-ui-showcase-client",
+    "test": "npm run test -w @incursa/apps-ui",
+    "test:browser": "playwright test",
+    "test:browser:install": "playwright install chromium",
+    "size": "node scripts/measure-bundles.mjs",
+    "test:consume": "node scripts/test-package-consumption.mjs",
+    "verify": "npm run build && npm run test && npm run size && npm run test:consume && npm pack -w @incursa/apps-ui --dry-run"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.58.2",
+    "esbuild": "^0.28.2",
+    "happy-dom": "^21.0.4",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.18"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

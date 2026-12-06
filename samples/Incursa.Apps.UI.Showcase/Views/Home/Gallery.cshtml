@@ -1,0 +1,125 @@
+@{
+    ViewData["Title"] = "Component gallery";
+    ViewData["IncludeMarkdown"] = true;
+}
+<div class="apps-stack">
+  <div>
+    <h1 class="apps-heading">Component gallery</h1>
+    <p class="apps-muted">CSS classes, Razor Tag Helpers, and progressively enhanced Web Components share the same visual contract.</p>
+    <a class="apps-text-link" href="#rich-components">Popovers, dates, and rich content</a>
+  </div>
+
+  <apps-card as="section" class="apps-stack">
+    <h2 class="apps-heading">Actions and status</h2>
+    <div class="apps-cluster">
+      <apps-button>Primary</apps-button>
+      <apps-button variant="secondary">Secondary</apps-button>
+      <apps-button variant="ghost">Ghost</apps-button>
+      <apps-button tone="danger">Danger</apps-button>
+      <apps-button size="sm">Small</apps-button>
+      <apps-button size="lg">Large</apps-button>
+      <apps-button disabled="true">Disabled</apps-button>
+      <apps-icon-button id="gallery-help" label="Component help">?</apps-icon-button>
+      <apps-tooltip for="gallery-help">Icon buttons require an accessible label.</apps-tooltip>
+    </div>
+    <div class="apps-cluster">
+      <apps-badge>Default</apps-badge>
+      <apps-badge tone="success">Success</apps-badge>
+      <apps-badge tone="warning">Warning</apps-badge>
+      <apps-badge tone="danger">Danger</apps-badge>
+      <span class="apps-avatar">SM</span>
+    </div>
+  </apps-card>
+
+  <apps-card as="section" class="apps-stack">
+    <h2 class="apps-heading">Forms and selection</h2>
+    <div class="apps-grid">
+      <apps-field as="label">
+        <span class="apps-label">Text input</span>
+        <input class="apps-input" placeholder="Value" />
+        <span class="apps-hint">Helpful supporting text.</span>
+      </apps-field>
+      <apps-field as="label">
+        <span class="apps-label">Select</span>
+        <select class="apps-select"><option>One</option><option>Two</option></select>
+      </apps-field>
+      <apps-field as="label">
+        <span class="apps-label">Invalid email</span>
+        <input class="apps-input" type="email" aria-invalid="true" value="invalid" />
+        <span class="apps-validation">Enter a valid email.</span>
+      </apps-field>
+      <apps-field>
+        <label class="apps-label" for="region-search">Combobox Web Component</label>
+        <apps-combobox>
+          <input id="region-search" placeholder="Search regions" autocomplete="off" />
+          <div role="listbox" aria-label="Regions">
+            <div role="option" data-value="north">North</div>
+            <div role="option" data-value="south">South</div>
+            <div role="option" data-value="east">East</div>
+            <div role="option" data-value="west">West</div>
+          </div>
+        </apps-combobox>
+        <span class="apps-hint">Type to filter; use arrow keys and Enter to select.</span>
+      </apps-field>
+      <apps-field>
+        <label class="apps-label" for="skills-input">Tag input Web Component</label>
+        <apps-tag-input name="Skills">
+          <div data-apps-tags></div>
+          <input id="skills-input" placeholder="Type a skill and press Enter" />
+        </apps-tag-input>
+        <span class="apps-hint">Tags participate in ordinary form submission through hidden inputs.</span>
+      </apps-field>
+      <label class="apps-choice"><input class="apps-switch" type="checkbox" role="switch" /> Notifications</label>
+    </div>
+  </apps-card>
+
+  <apps-card as="section" class="apps-stack">
+    <div class="apps-toolbar">
+      <h2 class="apps-heading">Feedback and commands</h2>
+      <apps-menu>
+        <apps-button variant="secondary" data-apps-menu-trigger>Actions</apps-button>
+        <div role="menu">
+          <button role="menuitem" data-value="edit">Edit record</button>
+          <button role="menuitem" data-value="duplicate">Duplicate record</button>
+          <button role="menuitem" data-value="archive">Archive record</button>
+        </div>
+      </apps-menu>
+    </div>
+    <apps-alert tone="info">Informational callout rendered by a Razor Tag Helper.</apps-alert>
+    <apps-alert tone="success">Successful operation</apps-alert>
+    <apps-alert tone="danger">Something needs attention</apps-alert>
+    <div class="apps-cluster"><span class="apps-spinner" role="status" aria-label="Loading"></span><progress class="apps-progress" value="62" max="100">62%</progress></div>
+    <div class="apps-skeleton" style="width:70%"></div>
+    <apps-empty-state>No matching records. Adjust the filters and try again.</apps-empty-state>
+  </apps-card>
+
+  <apps-card as="section" class="apps-stack">
+    <h2 class="apps-heading">Expandable data</h2>
+    <apps-expandable-table>
+      <div class="apps-table-wrap">
+        <table class="apps-table">
+          <thead><tr><th scope="col">Customer</th><th scope="col">Status</th><th scope="col"><span class="apps-visually-hidden">Details</span></th></tr></thead>
+          <tbody>
+            <tr><td>Aster Works</td><td><span class="apps-badge" data-tone="success">Active</span></td><td><button class="apps-btn apps-icon-btn apps-row-toggle" data-variant="ghost" data-row-toggle aria-controls="aster-details" aria-label="Toggle Aster Works details"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m6.5 8 3.5 3.5L13.5 8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" /></svg></button></td></tr>
+            <tr id="aster-details" class="apps-detail-row" hidden><td colspan="3">Field Operations Portal · 18 of 24 tasks complete</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </apps-expandable-table>
+  </apps-card>
+
+  <partial name="_RichGallery" model="false" />
+
+  <apps-card as="section">
+    <apps-tabs>
+      <div role="tablist" aria-label="Examples">
+        <button role="tab" id="tab-one" aria-controls="panel-one" aria-selected="true">Preview</button>
+        <button role="tab" id="tab-two" aria-controls="panel-two">HTML</button>
+        <button role="tab" id="tab-three" aria-controls="panel-three">Razor</button>
+      </div>
+      <div role="tabpanel" id="panel-one" aria-labelledby="tab-one">Keyboard-friendly tab content.</div>
+      <div role="tabpanel" id="panel-two" aria-labelledby="tab-two"><code>&lt;apps-button variant=&quot;secondary&quot;&gt;Save&lt;/apps-button&gt;</code></div>
+      <div role="tabpanel" id="panel-three" aria-labelledby="tab-three"><code>&lt;apps-card as=&quot;section&quot;&gt;...&lt;/apps-card&gt;</code></div>
+    </apps-tabs>
+  </apps-card>
+</div>

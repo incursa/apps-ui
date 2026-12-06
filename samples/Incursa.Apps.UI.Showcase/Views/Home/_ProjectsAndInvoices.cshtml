@@ -1,0 +1,47 @@
+@model CustomerDashboard
+<apps-card as="section" class="apps-stack" id="projects" aria-labelledby="projects-heading">
+  <h2 class="apps-heading" id="projects-heading">Projects and tasks</h2>
+  @foreach (var project in Model.Projects)
+  {
+    <details class="apps-panel">
+      <summary>@project.Name · @project.Status · @project.CompletedTasks of @project.TotalTasks complete</summary>
+      <ul class="apps-stack">
+        @foreach (var task in Model.Tasks.Where(task => task.ProjectId == project.Id))
+        {
+          <li>
+            <strong>@task.Title</strong> · Due <time datetime="@task.DueDate.ToString("yyyy-MM-dd")">@task.DueDate.ToString("d")</time>
+            <form asp-action="UpdateTask" asp-route-id="@task.Id" method="post" class="apps-cluster">
+              <label><span class="apps-visually-hidden">Status for @task.Title</span>
+                <select class="apps-select" name="status">
+                  @foreach (var status in new[] { "Ready", "In progress", "Blocked", "Done" })
+                  {
+                    <option selected="@(task.Status == status)">@status</option>
+                  }
+                </select>
+              </label>
+              <apps-button type="submit" variant="secondary">Update task</apps-button>
+            </form>
+          </li>
+        }
+      </ul>
+    </details>
+  }
+</apps-card>
+<apps-card as="section" class="apps-stack" aria-labelledby="invoices-heading">
+  <h2 class="apps-heading" id="invoices-heading">Invoices</h2>
+  <div class="apps-table-wrap" role="region" aria-label="Invoice results" tabindex="0">
+    <table class="apps-table" aria-label="Invoices">
+      <thead><tr><th scope="col">Invoice</th><th scope="col">Customer ID</th><th scope="col">Due</th><th scope="col">Amount</th><th scope="col">Status</th></tr></thead>
+      <tbody>
+        @foreach (var invoice in Model.Invoices)
+        {
+          <tr>
+            <th scope="row">@invoice.Id</th><td><a asp-action="Customer" asp-route-id="@invoice.CustomerId">@invoice.CustomerId</a></td>
+            <td><time datetime="@invoice.DueDate.ToString("yyyy-MM-dd")">@invoice.DueDate.ToString("d")</time></td>
+            <td>@invoice.Amount.ToString("C")</td><td><apps-badge tone="@(invoice.Status == "Overdue" ? "danger" : null)">@invoice.Status</apps-badge></td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</apps-card>

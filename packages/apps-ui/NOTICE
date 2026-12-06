@@ -1,0 +1,12 @@
+This product includes design-token names, representative values, and behavioral references adapted from OpenAI Apps SDK UI.
+
+OpenAI Apps SDK UI
+Copyright OpenAI
+Licensed under the MIT License.
+Reference commit: 0f00143c7a639906f1621fe58e1b6be7b5bea46d
+Reference package: @openai/apps-sdk-ui 0.2.2
+
+The Incursa implementation is independent and is not an official OpenAI package.
+
+The optional Markdown bundle includes Marked (MIT) and DOMPurify (Apache-2.0).
+Their license texts ship alongside the bundle.

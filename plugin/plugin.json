@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "incursa-apps-ui-showcase",
+  "version": "0.1.0",
+  "description": "Private synthetic component gallery and Razor-rendered MCP App showcase.",
+  "author": { "name": "Incursa" },
+  "extensions": {
+    "com.openai": {
+      "onboardingSkill": "./skills/incursa-apps-ui-showcase/SKILL.md",
+      "interface": {
+        "displayName": "Incursa Apps UI Showcase",
+        "shortDescription": "Component gallery and demo",
+        "developerName": "Incursa",
+        "category": "Productivity",
+        "capabilities": ["Interactive"],
+        "logo": "./assets/icon.svg",
+        "logoDark": "./assets/icon-dark.svg",
+        "composerIcon": "./assets/icon.svg",
+        "composerIconDark": "./assets/icon-dark.svg"
+      }
+    }
+  }
+}

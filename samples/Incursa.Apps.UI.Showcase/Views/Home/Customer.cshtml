@@ -1,0 +1,45 @@
+@model CustomerEditor
+@{
+    ViewData["Title"] = Model.Customer?.Name ?? "New customer";
+    var editing = Model.Customer is not null;
+    string Invalid(string field) => ViewData.ModelState.GetFieldValidationState(field) == Microsoft.AspNetCore.Mvc.ModelBinding.ModelValidationState.Invalid ? "true" : "false";
+}
+<div class="apps-stack">
+  <a asp-action="Index">Back to dashboard</a>
+  <h1 class="apps-heading">@ViewData["Title"]</h1>
+  @if (TempData["Feedback"] is string feedback)
+  {
+    <apps-alert tone="success">@feedback</apps-alert>
+  }
+  @if (Model.Customer is { } customer)
+  {
+    <apps-card as="section">
+      <dl class="apps-kv">
+        <dt>Customer ID</dt><dd>@customer.Id</dd>
+        <dt>Region</dt><dd>@customer.Region</dd>
+        <dt>Balance</dt><dd>@customer.Balance.ToString("C")</dd>
+      </dl>
+    </apps-card>
+  }
+  <form asp-action="@(editing ? "Customer" : "NewCustomer")" asp-route-id="@Model.Customer?.Id" method="post" class="apps-card apps-stack">
+    @if (editing) { <h2 class="apps-heading">Edit customer</h2> }
+    <apps-field>
+      <label asp-for="Input.Name" class="apps-label"></label>
+      <input asp-for="Input.Name" class="apps-input" required maxlength="100" aria-describedby="name-error" aria-invalid="@Invalid("Input.Name")" />
+      <span asp-validation-for="Input.Name" class="apps-validation" id="name-error"></span>
+    </apps-field>
+    <apps-field>
+      <label asp-for="Input.Email" class="apps-label"></label>
+      <input asp-for="Input.Email" type="email" class="apps-input" required maxlength="254" aria-describedby="email-error" aria-invalid="@Invalid("Input.Email")" />
+      <span asp-validation-for="Input.Email" class="apps-validation" id="email-error"></span>
+    </apps-field>
+    <apps-field>
+      <label asp-for="Input.Status" class="apps-label"></label>
+      <select asp-for="Input.Status" class="apps-select" aria-describedby="status-error" aria-invalid="@Invalid("Input.Status")">
+        <option>Active</option><option>Review</option><option>Paused</option>
+      </select>
+      <span asp-validation-for="Input.Status" class="apps-validation" id="status-error"></span>
+    </apps-field>
+    <div class="apps-cluster"><apps-button type="submit">Save customer</apps-button><a asp-action="Index">Cancel</a></div>
+  </form>
+</div>

@@ -1,0 +1,89 @@
+@model bool
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment WebHost
+@{
+    string imageUrl = Url.Content("~/images/madison-building.jpg");
+    if (Model)
+    {
+        using Stream source = WebHost.WebRootFileProvider.GetFileInfo("images/madison-building.jpg").CreateReadStream();
+        using MemoryStream image = new();
+        await source.CopyToAsync(image);
+        imageUrl = $"data:image/jpeg;base64,{Convert.ToBase64String(image.ToArray())}";
+    }
+    const string Notes = "#### Release notes\n\nReview the **billing report** before Friday. The run ID appears as `report-id`.\n\n- Confirm the reporting period.\n- Share the final totals.";
+}
+
+<section class="apps-stack" id="rich-components" aria-labelledby="rich-components-heading">
+  <h2 class="apps-heading" id="rich-components-heading">Popovers, dates, and rich content</h2>
+  <div class="apps-grid">
+    <apps-card as="section" class="apps-stack" aria-labelledby="gallery-date-heading">
+      <h3 class="apps-heading" id="gallery-date-heading">Date range</h3>
+      <apps-date-range calendar-label="Choose reporting dates">
+        <div class="apps-date-range__fields">
+          <label class="apps-field">
+            <span class="apps-label">Start date</span>
+            <input class="apps-input" name="StartDate" type="date" value="2026-06-08" data-apps-range-start />
+          </label>
+          <label class="apps-field">
+            <span class="apps-label">End date</span>
+            <input class="apps-input" name="EndDate" type="date" value="2026-06-12" aria-describedby="gallery-range-error" data-apps-range-end />
+          </label>
+        </div>
+        <div class="apps-validation" id="gallery-range-error" role="status" data-apps-range-error></div>
+      </apps-date-range>
+    </apps-card>
+    <apps-card as="section" class="apps-stack apps-stack-start" aria-labelledby="gallery-overlay-heading">
+      <h3 class="apps-heading" id="gallery-overlay-heading">Popovers and transitions</h3>
+      <div class="apps-cluster">
+        <button class="apps-btn" data-variant="secondary" type="button" popovertarget="gallery-popover">
+          <apps-icon name="info"></apps-icon> Report details
+        </button>
+        <div id="gallery-popover" class="apps-popover" data-placement="bottom" popover>
+          <div class="apps-stack">
+            <strong>Billing report</strong>
+            <span>Totals reflect paid invoices through June 12.</span>
+            <div><button type="button" class="apps-btn" data-variant="ghost" popovertarget="gallery-popover" popovertargetaction="hide">Close details</button></div>
+          </div>
+        </div>
+        <button class="apps-btn" data-variant="secondary" type="button" popovertarget="gallery-motion">Preview slide</button>
+        <div id="gallery-motion" class="apps-popover apps-transition" data-motion="slide" data-placement="top" popover>
+          <span class="apps-cluster"><apps-icon name="check"></apps-icon> The report is ready.</span>
+        </div>
+      </div>
+    </apps-card>
+  </div>
+
+  <div class="apps-grid">
+    <apps-card as="section" class="apps-stack" aria-labelledby="gallery-content-heading">
+      <h3 class="apps-heading" id="gallery-content-heading">Markdown and code</h3>
+      <apps-markdown>@Notes</apps-markdown>
+      <apps-code-block>
+        <div class="apps-toolbar apps-code-block__header">
+          <span class="apps-muted">TypeScript</span>
+          <button class="apps-btn" data-variant="ghost" data-size="sm" data-apps-copy-code type="button">
+            <apps-icon name="copy"></apps-icon> Copy code
+          </button>
+        </div>
+        <pre tabindex="0" aria-label="TypeScript example"><code><span class="apps-code-keyword">const</span> period = {
+  from: <span class="apps-code-string">"2026-06-08"</span>,
+  to: <span class="apps-code-string">"2026-06-12"</span>,
+};</code></pre>
+        <p class="apps-hint apps-code-block__status" role="status" data-apps-copy-status></p>
+      </apps-code-block>
+    </apps-card>
+    <apps-card as="section" class="apps-stack apps-stack-start" aria-labelledby="gallery-media-heading">
+      <h3 class="apps-heading" id="gallery-media-heading">Images and icons</h3>
+      <figure class="apps-figure">
+        <img class="apps-image" src="@imageUrl" width="330" height="186" alt="The James Madison Memorial Building, framed by trees under a clear sky" />
+        <figcaption>
+          <a class="apps-text-link" href="https://commons.wikimedia.org/wiki/File:James_Madison_Memorial_Building_-_Library_of_Congress_(53831702766).jpg">Ajay Suresh</a>
+          · <a class="apps-text-link" href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a> · Resized
+        </figcaption>
+      </figure>
+      <div class="apps-cluster">
+        <apps-icon name="calendar" label="Calendar"></apps-icon>
+        <apps-icon name="info" label="Information"></apps-icon>
+        <apps-icon name="warning" label="Warning"></apps-icon>
+      </div>
+    </apps-card>
+  </div>
+</section>

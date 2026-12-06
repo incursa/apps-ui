@@ -1,0 +1,13 @@
+@{ bool includeMarkdown = ViewData["IncludeMarkdown"] is true; }
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>@ViewData["Title"] · Incursa Apps UI</title>
+  <apps-ui-assets markdown="@includeMarkdown" />
+  <script type="module" src="~/js/showcase.js"></script>
+</head>
+<body class="apps-scope">
+  <header class="apps-panel"><nav class="apps-toolbar" aria-label="Primary"><a class="apps-btn" data-variant="ghost" asp-controller="Home" asp-action="Index">Apps UI</a><div class="apps-cluster"><a asp-action="Gallery">Gallery</a><button class="apps-btn" data-variant="secondary" type="button" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark'">Theme</button></div></nav></header>
+  <main class="apps-page">@RenderBody()</main><apps-toast-region></apps-toast-region>
+</body></html>

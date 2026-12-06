@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFrameworks>net10.0</TargetFrameworks><IsPackable>false</IsPackable><NoWarn>$(NoWarn);CS1591;MCPEXP003</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Incursa.Apps.UI.AspNetCore\Incursa.Apps.UI.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\samples\Incursa.Apps.UI.Showcase\Incursa.Apps.UI.Showcase.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio"><PrivateAssets>all</PrivateAssets></PackageReference>
+  </ItemGroup>
+</Project>
