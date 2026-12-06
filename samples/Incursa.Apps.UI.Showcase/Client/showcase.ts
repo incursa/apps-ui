@@ -1,5 +1,5 @@
 import { App } from "@modelcontextprotocol/ext-apps";
-import { setAppsTheme } from "@incursa/apps-ui";
+import { setAppsTheme } from "@incursa/apps-ui/theme";
 
 type Customer = { Id: string; Name: string; Email: string; Status: string };
 type CustomerPage = { Items: Customer[]; Page: number; PageSize: number; Total: number };

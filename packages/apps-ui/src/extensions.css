@@ -1,0 +1,142 @@
+@layer incursa-apps.reset, incursa-apps.components, incursa-apps.utilities;
+
+@layer incursa-apps.components {
+  .apps-popover[popover] {
+    max-inline-size: min(24rem, calc(100vi - 2rem));
+    max-block-size: calc(100dvh - 2rem);
+    overflow: auto;
+  }
+  @supports (position-area: block-end) {
+    .apps-popover[popover]:is([data-placement="top"], [data-placement="bottom"]) {
+      inset: auto;
+      margin: var(--apps-space-2);
+      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
+    .apps-popover[popover][data-placement="bottom"] { position-area: block-end; }
+    .apps-popover[popover][data-placement="top"] { position-area: block-start; }
+  }
+
+  .apps-date-range { display: grid; gap: var(--apps-space-3); min-inline-size: 0; }
+  .apps-date-range__fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    gap: var(--apps-space-3);
+  }
+  .apps-date-range__fields input { min-inline-size: 0; }
+  .apps-date-range__trigger { justify-self: start; }
+  .apps-date-range[data-invalid] [data-apps-range-end] { border-color: var(--apps-danger); }
+  .apps-date-range [data-apps-range-error]:empty { display: none; }
+  .apps-calendar { inline-size: min(20rem, calc(100vi - 2rem)); }
+  .apps-calendar__header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--apps-space-2);
+    text-align: center;
+  }
+  .apps-calendar table { inline-size: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+  .apps-calendar th { color: var(--apps-text-secondary); font-size: .75rem; font-weight: 500; padding: .4rem 0; }
+  .apps-calendar td { padding: 0; }
+  .apps-calendar button {
+    min-block-size: 2.25rem;
+    min-inline-size: 2.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--apps-radius-sm);
+    background: transparent;
+    color: var(--apps-text);
+    cursor: pointer;
+  }
+  .apps-calendar td button { inline-size: 100%; min-inline-size: 0; }
+  .apps-calendar button:hover { background: var(--apps-surface); }
+  .apps-calendar td[aria-selected="true"] button { background: var(--apps-primary); color: var(--apps-on-primary); }
+  .apps-calendar td[data-in-range] { background: var(--apps-info-soft); }
+  .apps-calendar button[aria-current="date"] { font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
+  .apps-calendar button:is(:disabled, [aria-disabled="true"]) { opacity: .5; cursor: default; }
+  .apps-calendar .apps-hint { margin: var(--apps-space-2) 0 0; }
+
+  apps-markdown, .apps-prose, .apps-code-block { display: block; min-inline-size: 0; }
+  .apps-prose { overflow-wrap: anywhere; }
+  .apps-prose > :first-child { margin-block-start: 0; }
+  .apps-prose > :last-child { margin-block-end: 0; }
+  .apps-prose :is(h1, h2, h3, h4, h5, h6) { margin-block: 1.1em .4em; line-height: 1.25; }
+  .apps-prose :is(p, ul, ol, pre, blockquote, table) { margin-block: .6em; }
+  .apps-prose :is(ul, ol) { padding-inline-start: 1.5em; }
+  .apps-prose a, .apps-text-link { color: var(--apps-info); text-underline-offset: .16em; }
+  .apps-prose blockquote {
+    margin-inline: 0;
+    padding-inline-start: var(--apps-space-3);
+    border-inline-start: 3px solid var(--apps-border-strong);
+    color: var(--apps-text-secondary);
+  }
+  .apps-prose table { display: block; max-inline-size: 100%; overflow: auto; border-collapse: collapse; }
+  .apps-prose :is(th, td) { padding: var(--apps-space-1) var(--apps-space-2); border: 1px solid var(--apps-border); }
+  .apps-prose :not(pre) > code {
+    background: var(--apps-surface);
+    padding: .1em .27em;
+    border-radius: var(--apps-radius-xs);
+  }
+  .apps-prose code, .apps-code-block code { font-family: var(--apps-font-mono); }
+  .apps-prose pre, .apps-code-block {
+    border: 1px solid var(--apps-border);
+    border-radius: var(--apps-radius-lg);
+    background: var(--apps-surface);
+  }
+  .apps-prose pre, .apps-code-block pre {
+    margin: 0;
+    padding: var(--apps-space-3);
+    overflow: auto;
+    overscroll-behavior-inline: contain;
+    font: .82rem/1.55 var(--apps-font-mono);
+    tab-size: 2;
+  }
+  .apps-code-block__header {
+    padding: var(--apps-space-2) var(--apps-space-3);
+    border-block-end: 1px solid var(--apps-border);
+  }
+  .apps-code-block__status { margin: 0 var(--apps-space-3) var(--apps-space-2); }
+  .apps-code-block__status:empty { margin: 0; }
+  .apps-code-keyword { color: var(--apps-info); }
+  .apps-code-string { color: var(--apps-success); }
+  .apps-code-comment { color: var(--apps-text-secondary); }
+
+  .apps-figure { margin: 0; min-inline-size: 0; }
+  .apps-image {
+    display: block;
+    max-inline-size: 100%;
+    block-size: auto;
+    border-radius: var(--apps-radius-lg);
+    background: var(--apps-surface);
+    object-fit: contain;
+  }
+  .apps-image[data-fit="cover"] { object-fit: cover; }
+  .apps-figure figcaption { margin-block-start: var(--apps-space-2); color: var(--apps-text-secondary); }
+  apps-icon, .apps-icon { display: inline-flex; inline-size: 1em; block-size: 1em; vertical-align: -.125em; flex: none; }
+  apps-icon > svg, svg.apps-icon { inline-size: 100%; block-size: 100%; }
+  svg.apps-icon { inline-size: 1em; block-size: 1em; }
+}
+
+@layer incursa-apps.utilities {
+  .apps-stack-start { align-content: start; }
+  .apps-transition { --apps-motion-distance: 0px; --apps-motion-duration: 160ms; }
+  .apps-transition[data-motion="slide"] { --apps-motion-distance: .35rem; }
+  @media (prefers-reduced-motion: no-preference) {
+    .apps-transition {
+      opacity: 1;
+      translate: 0 0;
+      transition: opacity var(--apps-motion-duration) ease-out, translate var(--apps-motion-duration) ease-out;
+      transition: opacity var(--apps-motion-duration) ease-out, translate var(--apps-motion-duration) ease-out,
+        display var(--apps-motion-duration) allow-discrete, overlay var(--apps-motion-duration) allow-discrete;
+    }
+    .apps-transition[hidden], .apps-transition[popover]:not(:popover-open) {
+      opacity: 0;
+      translate: 0 var(--apps-motion-distance);
+    }
+    @starting-style {
+      .apps-transition:not([hidden], [popover]), .apps-transition:popover-open {
+        opacity: 0;
+        translate: 0 var(--apps-motion-distance);
+      }
+    }
+  }
+}

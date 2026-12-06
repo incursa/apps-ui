@@ -1,6 +1,12 @@
-export type AppsTheme = "light" | "dark" | "system";
+import { AppsDateRangeElement, type AppsDateRange } from "./date-range";
+import { AppsCodeBlockElement, AppsIconElement } from "./content";
+import type { AppsThemeChangeDetail } from "./theme";
+
+export type { AppsDateRange } from "./date-range";
+export type { AppsIconName } from "./content";
+export { setAppsTheme, type AppsTheme, type AppsThemeChangeDetail } from "./theme";
+
 export type AppsToastDetail = { message: string; tone?: "info" | "success" | "warning" | "danger"; duration?: number };
-export type AppsThemeChangeDetail = { theme: AppsTheme; resolvedTheme: "light" | "dark" };
 export type AppsTabChangeDetail = { id: string };
 export type AppsSortChangeDetail = { key?: string; direction: "ascending" | "descending" };
 export type AppsComboboxChangeDetail = { value: string; label: string };
@@ -10,16 +16,6 @@ export type AppsRowToggleDetail = { id: string; expanded: boolean };
 
 let componentId = 0;
 const nextId = (prefix: string): string => `${prefix}-${++componentId}`;
-
-const resolveTheme = (theme: AppsTheme): "light" | "dark" => theme === "system"
-  ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : theme;
-
-export function setAppsTheme(theme: AppsTheme, root: HTMLElement = document.documentElement): void {
-  root.dataset.theme = resolveTheme(theme);
-  root.dataset.themeMode = theme;
-  root.style.colorScheme = resolveTheme(theme);
-  root.dispatchEvent(new CustomEvent("apps-theme-change", { bubbles: true, detail: { theme, resolvedTheme: resolveTheme(theme) } }));
-}
 
 class AppsButtonElement extends HTMLElement {
   static observedAttributes = ["class", "type", "disabled", "name", "value", "form", "variant", "tone", "size", "label", "aria-label", "aria-pressed", "aria-expanded", "aria-controls", "aria-haspopup", "aria-describedby", "title"];
@@ -451,6 +447,9 @@ export function registerAppsUi(): void {
     "apps-combobox": AppsComboboxElement,
     "apps-tag-input": AppsTagInputElement,
     "apps-expandable-table": AppsExpandableTableElement,
+    "apps-date-range": AppsDateRangeElement,
+    "apps-code-block": AppsCodeBlockElement,
+    "apps-icon": AppsIconElement,
   };
   for (const [name, ctor] of Object.entries(elements)) if (!customElements.get(name)) customElements.define(name, ctor);
 }
@@ -473,6 +472,9 @@ declare global {
     "apps-combobox": AppsComboboxElement;
     "apps-tag-input": AppsTagInputElement;
     "apps-expandable-table": AppsExpandableTableElement;
+    "apps-date-range": AppsDateRangeElement;
+    "apps-code-block": AppsCodeBlockElement;
+    "apps-icon": AppsIconElement;
   }
   interface HTMLElementEventMap {
     "apps-theme-change": CustomEvent<AppsThemeChangeDetail>;
@@ -482,6 +484,7 @@ declare global {
     "apps-menu-select": CustomEvent<AppsMenuSelectDetail>;
     "apps-tags-change": CustomEvent<AppsTagsChangeDetail>;
     "apps-row-toggle": CustomEvent<AppsRowToggleDetail>;
+    "apps-date-range-change": CustomEvent<AppsDateRange>;
   }
   interface DocumentEventMap { "apps-toast": CustomEvent<AppsToastDetail>; }
 }

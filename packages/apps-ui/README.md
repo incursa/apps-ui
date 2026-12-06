@@ -41,3 +41,5 @@ Interactive composites coordinate semantic light-DOM markup:
 `apps-combobox-change` exposes `{ value, label }`; `apps-menu-select` exposes `{ value }`. Menus support Arrow, Home, End, Enter, Space, and Escape. Tooltips connect to native controls using `for="element-id"` and preserve `aria-describedby`.
 
 The package has no React runtime dependency. OpenAI reference provenance is recorded in [`NOTICE`](NOTICE).
+
+The optional `@incursa/apps-ui/markdown` entry adds the sanitized Markdown element and renderer. Use `@incursa/apps-ui/theme` to set the theme from a separately bundled script without registering the custom elements again.

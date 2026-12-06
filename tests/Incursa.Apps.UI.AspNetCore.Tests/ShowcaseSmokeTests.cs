@@ -21,6 +21,7 @@ public sealed class ShowcaseSmokeTests : IClassFixture<WebApplicationFactory<Pro
         string html = await client.GetStringAsync("/", TestContext.Current.CancellationToken);
         html.ShouldContain("Business dashboard");
         html.ShouldContain("apps-ui.css?v=");
+        html.ShouldNotContain("apps-markdown.js");
         (await client.GetAsync("/_content/Incursa.Apps.UI.AspNetCore/apps-ui/apps-ui.css", TestContext.Current.CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
@@ -33,7 +34,10 @@ public sealed class ShowcaseSmokeTests : IClassFixture<WebApplicationFactory<Pro
         html.ShouldContain("apps-icon-btn");
         html.ShouldContain("<apps-combobox>");
         html.ShouldContain("<apps-menu>");
+        html.ShouldContain("<apps-date-range");
+        html.ShouldContain("apps-markdown.js?v=");
         html.ShouldNotContain("<apps-card");
+        (await client.GetAsync("/_content/Incursa.Apps.UI.AspNetCore/apps-ui/apps-markdown.js", TestContext.Current.CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]

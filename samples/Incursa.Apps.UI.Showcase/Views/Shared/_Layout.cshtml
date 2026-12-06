@@ -1,9 +1,10 @@
+@{ bool includeMarkdown = ViewData["IncludeMarkdown"] is true; }
 <!doctype html>
 <html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>@ViewData["Title"] · Incursa Apps UI</title>
-  <apps-ui-assets />
+  <apps-ui-assets markdown="@includeMarkdown" />
   <script type="module" src="~/js/showcase.js"></script>
 </head>
 <body class="apps-scope">

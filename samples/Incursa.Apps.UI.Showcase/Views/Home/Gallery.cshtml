@@ -1,8 +1,12 @@
-@{ ViewData["Title"] = "Component gallery"; }
+@{
+    ViewData["Title"] = "Component gallery";
+    ViewData["IncludeMarkdown"] = true;
+}
 <div class="apps-stack">
   <div>
     <h1 class="apps-heading">Component gallery</h1>
     <p class="apps-muted">CSS classes, Razor Tag Helpers, and progressively enhanced Web Components share the same visual contract.</p>
+    <a class="apps-text-link" href="#rich-components">Popovers, dates, and rich content</a>
   </div>
 
   <apps-card as="section" class="apps-stack">
@@ -103,6 +107,8 @@
       </div>
     </apps-expandable-table>
   </apps-card>
+
+  <partial name="_RichGallery" model="false" />
 
   <apps-card as="section">
     <apps-tabs>

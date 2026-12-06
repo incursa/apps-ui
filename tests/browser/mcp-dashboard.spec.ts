@@ -57,6 +57,12 @@ test("embedded customer controls call the real tools and refresh through a sandb
   const ui = page.frameLocator("iframe");
   await expect(ui.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(ui.getByRole("row").filter({ hasText: "Aster Works" })).toBeVisible();
+  for (const name of ["Search customers", "Customer fields"]) {
+    const group = ui.getByRole("group", { name });
+    await expect(group).toHaveCSS("border-top-width", "0px");
+    await expect(group).toHaveCSS("padding-inline-start", "0px");
+    await expect(group).toHaveCSS("margin-inline-start", "0px");
+  }
   const email = `mcp-${testInfo.project.name}@example.test`;
   const name = `Canary MCP ${testInfo.project.name}`;
   await ui.getByLabel("Name", { exact: true }).fill(name);
@@ -76,4 +82,20 @@ test("embedded customer controls call the real tools and refresh through a sandb
   await expect(ui.getByRole("status")).toContainText("Customer saved. Results refreshed.");
   await expect(ui.getByRole("row").filter({ hasText: `${name} updated` })).toBeVisible();
   expect(browserErrors).toEqual([]);
+});
+
+test("embedded gallery includes the calendar, Markdown, and image without linked assets", async ({ page, request }) => {
+  const resource = await rpc(request, { id: 3, method: "resources/read", params: { uri: "ui://incursa-apps-ui/gallery" } });
+  const html = (resource.result?.contents as { text: string }[] | undefined)?.[0].text;
+  expect(html).toContain("data:image/jpeg;base64,");
+  expect(html).not.toMatch(/<(?:link|script)\b[^>]*(?:src|href)=/);
+  await page.setContent("<iframe title='MCP gallery' sandbox='allow-scripts allow-forms' style='width:100%;height:85vh'></iframe>");
+  await page.locator("iframe").evaluate((frame: HTMLIFrameElement, resourceHtml) => { frame.srcdoc = resourceHtml!; }, html);
+  const ui = page.frameLocator("iframe");
+  await expect(ui.getByRole("heading", { name: "Release notes" })).toBeVisible();
+  await expect(ui.getByRole("img", { name: /James Madison Memorial Building/ })).toBeVisible();
+  await ui.getByRole("button", { name: "Choose reporting dates" }).click();
+  await expect(ui.getByRole("grid", { name: "June 2026" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(ui.getByRole("grid")).toBeHidden();
 });

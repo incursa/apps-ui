@@ -1,4 +1,5 @@
 @import "./tokens.css";
+@import "./extensions.css";
 
 @layer incursa-apps.reset, incursa-apps.components, incursa-apps.utilities;
 @layer incursa-apps.reset {
@@ -6,6 +7,7 @@
   :where(.apps-scope) *, :where(.apps-scope) *::before, :where(.apps-scope) *::after { box-sizing: inherit; }
   :where(.apps-scope) [hidden] { display: none !important; }
   :where(.apps-scope) :is(button, input, select, textarea) { font: inherit; }
+  :where(.apps-scope) :where(fieldset.apps-cluster, fieldset.apps-stack) { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
   :where(.apps-scope) :focus-visible { outline: 2px solid var(--apps-ring); outline-offset: 2px; }
 }
 @layer incursa-apps.components {
@@ -26,11 +28,14 @@
   .apps-badge[data-tone="danger"], .apps-status[data-tone="danger"] { color: var(--apps-danger); background: var(--apps-danger-soft); }
   .apps-avatar { width: 2rem; height: 2rem; border-radius: 50%; display: inline-grid; place-items: center; object-fit: cover; background: var(--apps-info-soft); color: var(--apps-info); font-weight: 600; }
   .apps-btn { appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 2.25rem; padding: .45rem .8rem; border: 1px solid transparent; border-radius: var(--apps-radius-md); background: var(--apps-primary); color: var(--apps-on-primary); cursor: pointer; font-weight: 600; text-decoration: none; }
-  .apps-btn:hover:not(:disabled) { background: var(--apps-primary-hover); } .apps-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .apps-btn:where(:hover:not(:disabled)) { background: var(--apps-primary-hover); } .apps-btn:disabled { opacity: .45; cursor: not-allowed; }
   .apps-btn[data-size="sm"] { min-height: 1.875rem; padding: .3rem .6rem; font-size: .8125rem; }
   .apps-btn[data-size="lg"] { min-height: 2.75rem; padding: .6rem 1rem; font-size: 1rem; }
   .apps-btn[data-variant="secondary"] { background: var(--apps-surface-raised); color: var(--apps-text); border-color: var(--apps-border); }
+  .apps-btn[data-variant="secondary"]:where(:hover:not(:disabled)) { background: var(--apps-surface); border-color: var(--apps-border-strong); }
   .apps-btn[data-variant="ghost"] { background: transparent; color: var(--apps-text); } .apps-btn[data-tone="danger"] { background: var(--apps-danger); color: light-dark(#fff, #0d0d0d); }
+  .apps-btn[data-variant="ghost"]:where(:hover:not(:disabled)) { background: var(--apps-surface); }
+  .apps-btn[data-tone="danger"]:where(:hover:not(:disabled)) { background: color-mix(in srgb, var(--apps-danger) 88%, var(--apps-text) 12%); }
   .apps-icon-btn { width: 2.25rem; padding: 0; border-radius: var(--apps-radius-full); }
   .apps-field { display: grid; gap: .35rem; } .apps-label { font-weight: 600; } .apps-hint { color: var(--apps-text-secondary); font-size: .82rem; }
   .apps-input, .apps-select, .apps-textarea { width: 100%; min-height: 2.4rem; border: 1px solid var(--apps-border-strong); border-radius: var(--apps-radius-md); background: var(--apps-bg); color: var(--apps-text); padding: .5rem .65rem; }

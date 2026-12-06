@@ -135,12 +135,101 @@ test("gallery has no serious automated accessibility findings", async ({ page })
   await page.goto("/Home/Gallery");
   for (const theme of ["light", "dark"]) {
     await page.locator("html").evaluate((element, value) => (element as HTMLElement).dataset.theme = value, theme);
-    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
-    expect(
-      results.violations.filter(item => ["serious", "critical"].includes(item.impact ?? "")),
-      `${theme} theme`
-    ).toEqual([]);
+    const trigger = page.getByRole("button", { name: "Choose reporting dates" });
+    for (const state of ["resting", "calendar open"]) {
+      if (state === "calendar open") await trigger.click();
+      const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+      expect(
+        results.violations.filter(item => ["serious", "critical"].includes(item.impact ?? "")),
+        `${theme} theme, ${state}`
+      ).toEqual([]);
+    }
+    await page.keyboard.press("Escape");
   }
+});
+
+test("date range selects via keyboard and keeps native form validation and values", async ({ page }) => {
+  await page.goto("/Home/Gallery#rich-components");
+  const start = page.getByLabel("Start date", { exact: true });
+  const end = page.getByLabel("End date", { exact: true });
+  const opening = page.getByRole("button", { name: "Choose reporting dates" });
+  await end.fill("2026-06-07");
+  await expect(end).toHaveJSProperty("validationMessage", "End date must be on or after the start date.");
+  await expect(end).toHaveAccessibleDescription("End date must be on or after the start date.");
+
+  await opening.press("Enter");
+  const calendar = page.getByRole("dialog", { name: "Choose reporting dates" });
+  const first = calendar.getByRole("button", { name: "Monday, June 8, 2026" });
+  await expect(first).toBeFocused();
+  expect(await calendar.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
+  })).toBe(true);
+  await first.press("ArrowRight");
+  await expect(calendar.getByRole("button", { name: "Tuesday, June 9, 2026" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(calendar.getByText("Select the other date.")).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+
+  await expect(calendar).toBeHidden();
+  await expect(opening).toBeFocused();
+  await expect(start).toHaveValue("2026-06-09");
+  await expect(end).toHaveValue("2026-06-16");
+  await expect(end).toHaveJSProperty("validationMessage", "");
+  await expect(page.locator("[data-apps-range-error]")).toBeHidden();
+  await opening.click();
+  await calendar.getByRole("button", { name: "Next month" }).click();
+  await expect(calendar.getByRole("grid")).toHaveAccessibleName("July 2026");
+  await page.keyboard.press("Escape");
+  await expect(calendar).toBeHidden();
+});
+
+test("popovers dismiss with Escape and transitions honor reduced motion", async ({ page }) => {
+  await page.goto("/Home/Gallery#rich-components");
+  const trigger = page.getByRole("button", { name: "Report details" });
+  const popover = page.locator("#gallery-popover");
+  await trigger.hover();
+  await expect(trigger).toHaveCSS("background-color", "rgb(249, 249, 249)");
+  await trigger.press("Enter");
+  await expect(popover).toBeVisible();
+  await expect(popover.getByText("Billing report")).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(popover.getByRole("button", { name: "Close details" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(popover).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const motion = page.locator("#gallery-motion");
+  await page.getByRole("button", { name: "Preview slide" }).click();
+  await expect(motion).toBeVisible();
+  await expect(motion).toHaveCSS("transition-duration", "0s");
+  await page.getByRole("heading", { name: "Popovers, dates, and rich content" }).click();
+  await expect(motion).toBeHidden();
+});
+
+test("gallery renders rich content, keeps Markdown source safe, and copies code", async ({ context, page }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/Home/Gallery#rich-components");
+  const sample = page.locator("apps-markdown");
+  await expect(sample.getByRole("heading", { name: "Release notes" })).toBeVisible();
+  await expect(sample.getByRole("listitem")).toHaveCount(2);
+  const photo = page.getByRole("img", { name: /James Madison Memorial Building/ });
+  await expect.poll(() => photo.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.getByRole("img", { name: "Calendar", exact: true })).toBeVisible();
+
+  await sample.evaluate((element) => {
+    (element as HTMLElement & { source: string }).source = "**Safe example**\n\n<em>literal HTML</em>\n\n![Image description](https://example.test/photo.jpg)\n\n[Link](unrecognized:address)";
+  });
+  await expect(sample.locator("strong")).toHaveText("Safe example");
+  await expect(sample.locator("em, img, a[href]")).toHaveCount(0);
+  await expect(sample).toContainText("<em>literal HTML</em>");
+  await expect(sample).toContainText("Image description");
+
+  await page.getByRole("button", { name: "Copy code" }).click();
+  await expect(page.locator("apps-code-block").getByRole("status")).toHaveText("Code copied.");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('from: "2026-06-08"');
 });
 
 test("representative gallery layout is visually stable", async ({ page }, testInfo) => {

@@ -34,7 +34,7 @@ builder.Services.AddMcpServer(options =>
         ViewName = "/Views/Mcp/Gallery.cshtml",
         Title = "Incursa Apps UI Component Gallery",
         Description = "Component gallery rendered from Razor.",
-        InlineScriptPaths = ["/js/showcase.js"],
+        InlineScriptPaths = ["/js/showcase.js", "/_content/Incursa.Apps.UI.AspNetCore/apps-ui/apps-markdown.js"],
     });
 
 WebApplication app = builder.Build();

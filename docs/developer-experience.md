@@ -93,6 +93,45 @@ document.querySelector("apps-combobox")
 | `apps-menu` | `apps-menu-select` | `{ value }` |
 | `apps-tag-input` | `apps-tags-change` | `{ values }` |
 | `apps-expandable-table` | `apps-row-toggle` | `{ id, expanded }` |
+| `apps-date-range` | `apps-date-range-change` | `{ start, end }` |
 | document/toast region | `apps-toast` | `{ message, tone, duration }` |
 
 Use the official MCP Apps browser SDK directly for host lifecycle and tool calls. UI component events are application events and do not wrap or replace the MCP bridge.
+
+## Popovers and transitions
+
+```html
+<button class="apps-btn" type="button" popovertarget="details">Details</button>
+<div id="details" class="apps-popover apps-transition" data-placement="bottom" data-motion="slide" popover>
+  Review the report before Friday.
+</div>
+```
+
+Use `data-placement="top"` or `"bottom"` for anchor positioning with viewport flipping where supported. The native popover remains usable in browsers with Popover API support alone. Use the standard `popovertargetaction="hide"` attribute on a close button inside the popup. The transition class fades by default and accepts `data-motion="slide"`. It also supports elements controlled with `hidden`. Reduced-motion preferences disable both animations. Use a native `dialog` for modal interactions.
+
+## Native date fields with a shared calendar
+
+```razor
+<apps-date-range calendar-label="Choose invoice dates">
+  <div class="apps-date-range__fields">
+    <label class="apps-field">Start date <input asp-for="StartDate" class="apps-input" type="date" data-apps-range-start /></label>
+    <label class="apps-field">End date <input asp-for="EndDate" class="apps-input" type="date" data-apps-range-end /></label>
+  </div>
+</apps-date-range>
+```
+
+Both controls retain their names, form binding, and native validation. The enhancement reports reversed ranges on the end field, which callers should also validate on the server. To show the error inline, include an element with `data-apps-range-error` and associate its ID with the end field using `aria-describedby`. Use the `range-error` attribute to localize the message. Set required, min, max, and step on the inputs. The Gregorian calendar uses a Monday-first grid and localizes date labels using the nearest `lang`. Arrow keys move by day or week, Home and End move within the week, and Page Up and Page Down move by month or by year with Shift. Enter or Space selects a date, and Escape dismisses the calendar. Selecting both endpoints updates the native fields and emits their input and change events. TypeScript callers can assign the element's `value` after upgrade using ISO date strings and listen for `apps-date-range-change` to observe user changes.
+
+## Markdown, code, and media
+
+```ts
+import "@incursa/apps-ui/markdown";
+const notes = document.querySelector("apps-markdown");
+if (notes) notes.source = "**Ready** for review.";
+```
+
+Import the optional Markdown module on pages that render Markdown. Razor layouts can use `<apps-ui-assets markdown="true" />`. For inline MCP resources, add the static path to `apps-markdown.js` to `InlineScriptPaths`. Render Razor values with normal HTML encoding. The module renders CommonMark and GitHub-flavored Markdown, preserves raw HTML as text, sanitizes links and attributes, and renders Markdown images as their alternative text without requesting remote images. Use a native `img.apps-image` with alt text and dimensions when images are part of the application.
+
+Style semantic code with `.apps-code-block` and `pre > code`. The optional `apps-code-block` element connects a native `button[data-apps-copy-code]` and a `[data-apps-copy-status]` status region. When clipboard access is unavailable, the component selects the code for manual copying. Apply `.apps-code-keyword`, `.apps-code-string`, and `.apps-code-comment` to any highlighting spans your application provides.
+
+Use `<apps-icon name="info"></apps-icon>` for built-in decorative icons, or supply `label` for a standalone accessible icon. Icon-only buttons should carry the accessible label on the button itself. Native SVG can use the `.apps-icon` class.

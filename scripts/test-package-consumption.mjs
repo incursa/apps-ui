@@ -24,7 +24,15 @@ if (!tarball) throw new Error("npm package artifact was not created");
 const npmConsumer = resolve(temp, "npm");
 await mkdir(npmConsumer, { recursive: true });
 await writeFile(resolve(npmConsumer, "package.json"), JSON.stringify({ name: "apps-ui-consumer", private: true, type: "module" }));
-await writeFile(resolve(npmConsumer, "index.ts"), 'import { registerAppsUi } from "@incursa/apps-ui"; registerAppsUi(); import "@incursa/apps-ui/css";');
+await writeFile(resolve(npmConsumer, "index.ts"), `
+import { registerAppsUi } from "@incursa/apps-ui";
+import { renderAppsMarkdown } from "@incursa/apps-ui/markdown";
+import { setAppsTheme } from "@incursa/apps-ui/theme";
+import "@incursa/apps-ui/css";
+registerAppsUi();
+renderAppsMarkdown("# Example");
+setAppsTheme("light");
+`);
 runNpm(["install", resolve(artifacts, tarball), "--ignore-scripts"], npmConsumer);
 buildSync({
   absWorkingDir: npmConsumer,
