@@ -1,0 +1,68 @@
+name: Private NuGet release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Pack the Razor library
+        run: |
+          dotnet pack src/Incursa.Apps.UI.AspNetCore/Incursa.Apps.UI.AspNetCore.csproj \
+            --configuration Release --output release \
+            -p:ContinuousIntegrationBuild=true -p:RepositoryCommit="$GITHUB_SHA"
+      - name: Record the immutable package
+        shell: bash
+        run: |
+          set -euo pipefail
+          id=Incursa.Apps.UI.AspNetCore
+          candidates=(release/"$id".*.nupkg)
+          [[ "${#candidates[@]}" == 1 && -f "${candidates[0]}" ]]
+          package="${candidates[0]}"
+          file="${package##*/}"
+          version="${file#"$id".}"
+          version="${version%.nupkg}"
+          checksum="$(sha256sum "$package" | cut -d ' ' -f 1)"
+          jq -n \
+            --arg repo "$GITHUB_REPOSITORY" --arg commit "$GITHUB_SHA" \
+            --arg created "$(date -u +%FT%TZ)" --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --arg id "$id" --arg version "$version" --arg file "$file" --arg sha "$checksum" \
+            '{
+              schemaVersion: 1,
+              artifactKind: "nuget-packages",
+              sourceRepository: $repo,
+              sourceCommitSha: $commit,
+              releaseVersion: $version,
+              createdAt: $created,
+              artifacts: [{ file: $file, sha256: $sha, metadata: { packageId: $id, packageVersion: $version } }],
+              artifactMetadata: {},
+              evidence: [{ kind: "github-actions", reference: $run }]
+            }' > release/release-manifest.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: private-nuget-package
+          path: |
+            release/*.nupkg
+            release/release-manifest.json
+          if-no-files-found: error
+
+  promote:
+    if: github.ref == 'refs/heads/main'
+    needs: pack
+    uses: incursa/.github/.github/workflows/private-nuget-promote.yml@504e571525d2f8def5a452938296c5ee6e7968dd
+    with:
+      artifact_name: private-nuget-package
+      feed_url: ${{ vars.NUGET_INCURSA_URL }}
+      feed_username: ${{ vars.NUGET_INCURSA_USERNAME }}
+    secrets:
+      NUGET_INCURSA_READ_TOKEN: ${{ secrets.NUGET_INCURSA_READ_TOKEN }}
+      NUGET_INCURSA_PUBLISH_TOKEN: ${{ secrets.NUGET_INCURSA_PUBLISH_TOKEN }}
