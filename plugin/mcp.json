@@ -1,9 +1,9 @@
 {
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
   "mcpServers": {
     "incursa-apps-ui-showcase": {
       "type": "streamable-http",
-      "url": "https://replace-with-private-development-host.example/mcp",
-      "authentication": { "type": "oauth2" }
+      "url": "https://replace-with-private-development-host.example/mcp"
     }
   }
 }

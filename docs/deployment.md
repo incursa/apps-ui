@@ -55,6 +55,8 @@ The owner must create the tunnel, DNS route, WorkOS application, credentials, an
 
 ## Private ChatGPT installation
 
-Build the plugin package under [`plugin`](../plugin), replace the placeholder HTTPS URL, and configure OAuth. Create a private custom plugin/MCP server in ChatGPT, install it only in the intended development workspace, invoke the gallery/dashboard tools, and refresh plugin metadata after manifest, icons, tools, resources, or extension metadata changes.
+Prepare a copy of [`plugin`](../plugin) for the intended workspace. Replace the placeholder HTTPS URL in `mcp.json` with the hosted MCP endpoint. The portable configuration describes the transport and endpoint. Configure OAuth in the hosting application and choose the supported client registration mode when setting up the connection in ChatGPT. The root `plugin.json`, `mcp.json`, `assets/`, and `skills/` form the portable package. Keep them at the archive root if you package the directory as a ZIP.
+
+Create a private custom plugin or MCP server in ChatGPT, install it only in the intended development workspace, invoke the gallery and dashboard tools, and refresh plugin metadata after manifest, icons, tools, resources, or extension metadata changes.
 
 Verify in the real host: OAuth discovery and consent, tool/resource association, iframe CSP, theme changes, inline/expanded modes, tool-result refresh, mobile layout, settings/deep links/mentions when supported, and logout/revocation behavior. Browser and protocol tests do not prove these host behaviors.
