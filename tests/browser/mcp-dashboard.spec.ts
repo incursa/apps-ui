@@ -250,8 +250,10 @@ test("a host without optional capabilities gets explanations and disabled contro
 
 test("host refreshes preserve dirty edits when a customer changes or leaves the results", async ({ page, request }, testInfo) => {
   const { ui, browserErrors, paramsFor, notify } = await mountDashboard(page, request);
-  const email = `mcp-refresh-${testInfo.project.name}@example.test`;
-  const name = `Refresh MCP ${testInfo.project.name}`;
+  const project = testInfo.project.name;
+  const email = `mcp-refresh-${project}@example.test`;
+  // Keep Aster Works and Blue Peak Labs on the first ascending page and Evergreen Transit first descending.
+  const name = `Canary MCP refresh ${project}`;
   const initial = await rpc(request, {
     id: 4, method: "tools/call", params: { name: "save_demo_customer", arguments: { name, email, status: "Active" } }
   });
@@ -287,7 +289,7 @@ test("host refreshes preserve dirty edits when a customer changes or leaves the 
   await expect(stale).toBeEmpty();
 
   await nameField.fill("Still editing");
-  await updateFromHost(`mcp-moved-${testInfo.project.name}@example.test`);
+  await updateFromHost(`mcp-refresh-moved-${project}@example.test`);
   await expect(stale).toContainText("This customer is no longer in the results.");
   await expect(nameField).toHaveValue("Still editing");
   await expect.poll(() => paramsFor("ui/update-model-context")).toEqual([
