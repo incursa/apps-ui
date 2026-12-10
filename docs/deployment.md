@@ -1,5 +1,7 @@
 # Private deployment
 
+See [Package consumption](package-consumption.md) for local artifact verification and hosted readiness checks.
+
 ## Local development
 
 Run the showcase with no production credentials:
