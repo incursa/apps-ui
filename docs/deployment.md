@@ -1,64 +1,49 @@
-# Private deployment
-
-See [Package consumption](package-consumption.md) for local artifact verification and hosted readiness checks.
+# Deployment
 
 ## Local development
 
-Run the showcase with no production credentials:
+Run the showcase with synthetic data and without production credentials.
 
-```powershell
-npm install
+```sh
+npm ci
 npm run build
 dotnet run --project samples/Incursa.Apps.UI.Showcase -f net10.0
 ```
 
-The checked-in sample uses only synthetic data. Any development authentication bypass must be registered only when `IHostEnvironment.IsDevelopment()` and must fail closed in other environments. The baseline showcase leaves OAuth deployment wiring to the hosting application rather than shipping a permissive production fallback.
+The showcase leaves OAuth wiring to the hosting application. If the application has a development authentication bypass, register it only when `IHostEnvironment.IsDevelopment()` and fail closed in every other environment.
 
-## Linux LXC
+## Hosting and ingress
 
-Install the matching .NET ASP.NET Core runtime, copy a Release publish directory, and run the application as a restricted service account. Bind Kestrel to a loopback or private interface behind the tunnel. Expose `/health` for local supervision and `/mcp` for Streamable HTTP.
+Applications that use the Razor Class Library can restore a released version from nuget.org or restore a package built from source. Both paths include the browser static web assets. [Package consumption](package-consumption.md)
 
-Example service environment (values are placeholders):
+Install the matching ASP.NET Core runtime, deploy a Release publish directory, and run the application as a restricted service account. Bind Kestrel to loopback or a restricted network interface behind a self-hosted reverse proxy or tunnel that terminates TLS. Keep `/health` available for local supervision. Route Streamable HTTP to `/mcp`.
+
+For a reverse proxy on the same host, bind the production service to loopback.
 
 ```text
 ASPNETCORE_ENVIRONMENT=Production
 ASPNETCORE_URLS=http://127.0.0.1:8080
-WorkOS__Issuer=https://auth.example.com/
-WorkOS__Audience=https://apps-ui.example.com/mcp
-WorkOS__RequiredScopes=apps-ui.read apps-ui.write
 ```
 
-Validate issuer, signature/JWKS, audience/resource indicator, expiry/not-before, required scopes, organization membership, and any development-user allowlist on every protected operation. Return an MCP-compatible `401` challenge for missing/invalid tokens and `403` for authenticated callers without required permission.
+Use a public HTTPS resource URI such as `https://apps-ui.example.com/mcp` and configure the hosting application and OAuth authorization server for that resource.
 
-## WorkOS AuthKit and Connect
+## OAuth 2.1
 
-Configure AuthKit as the OAuth authorization server and this ASP.NET Core service as the resource server. Publish authorization-server metadata from the AuthKit domain and protected-resource metadata for the MCP resource. Configure the MCP resource URI/audience consistently in WorkOS Connect, ChatGPT, and ASP.NET Core token validation.
+Use an OAuth 2.1 authorization server, such as `https://auth.example.com/`, and configure ASP.NET Core as the resource server. Publish authorization-server metadata and OAuth protected-resource metadata. Use the same resource URI or audience across the authorization server, MCP client, and token validation configuration.
 
-The discovery flow must remain reachable without an interactive Cloudflare Access challenge. Do not put an Access login page or service-token requirement in front of MCP discovery or `/mcp`; it interferes with the client’s OAuth flow. Cloudflare may still provide TLS, tunnel transport, rate limits, and non-interactive network controls that do not replace OAuth.
+Validate the issuer, signature against trusted signing keys, audience or resource indicator, expiry, not-before time, and required scopes on protected operations. Apply any membership or application authorization checks as well. Return HTTP `401` with an OAuth `WWW-Authenticate` challenge for missing or invalid tokens and HTTP `403` when an authenticated caller lacks permission.
 
-Do not log tokens. Keep WorkOS API keys and client secrets in the service secret store, never resource HTML or plugin files.
+Keep discovery endpoints and `/mcp` reachable without an interactive access challenge at the proxy or tunnel so the client can complete OAuth. Never log tokens. Store client secrets and other credentials in a secret store, and keep them out of generated resource HTML and plugin files.
 
-## Cloudflare Tunnel
+## Installing in an MCP host
 
-Example ingress shape:
+Configure the hosted HTTPS MCP endpoint and supported OAuth client registration mode in the intended MCP host, such as ChatGPT. If the host accepts the portable [plugin example](../plugin), copy it and replace `https://your-mcp-host.example/mcp` in `mcp.json` with your endpoint. Keep `plugin.json`, `mcp.json`, `assets/`, and `skills/` at the archive root if packaging a ZIP.
 
-```yaml
-tunnel: <tunnel-id>
-credentials-file: /etc/cloudflared/<tunnel-id>.json
-ingress:
-  - hostname: apps-ui.example.com
-    service: http://127.0.0.1:8080
-    originRequest:
-      noTLSVerify: false
-  - service: http_status:404
-```
+Run the [hosted readiness checks](package-consumption.md#hosted-readiness-checklist). In the live host, invoke the gallery and dashboard tools and verify the following.
 
-The owner must create the tunnel, DNS route, WorkOS application, credentials, and private ChatGPT installation. This repository does not make those infrastructure changes.
+- OAuth discovery, consent, logout, and revocation.
+- Tool and resource association, iframe content security policy, and resource rendering.
+- Theme changes, inline and expanded display modes, tool-result refresh, and mobile layout.
+- Settings, deep links, and mentions where the host supports them.
 
-## Private ChatGPT installation
-
-Prepare a copy of [`plugin`](../plugin) for the intended workspace. Replace the placeholder HTTPS URL in `mcp.json` with the hosted MCP endpoint. The portable configuration describes the transport and endpoint. Configure OAuth in the hosting application and choose the supported client registration mode when setting up the connection in ChatGPT. The root `plugin.json`, `mcp.json`, `assets/`, and `skills/` form the portable package. Keep them at the archive root if you package the directory as a ZIP.
-
-Create a private custom plugin or MCP server in ChatGPT, install it only in the intended development workspace, invoke the gallery and dashboard tools, and refresh plugin metadata after manifest, icons, tools, resources, or extension metadata changes.
-
-Verify in the real host: OAuth discovery and consent, tool/resource association, iframe CSP, theme changes, inline/expanded modes, tool-result refresh, mobile layout, settings/deep links/mentions when supported, and logout/revocation behavior. Browser and protocol tests do not prove these host behaviors.
+Refresh the installation's metadata when the manifest, icons, tools, resources, or extensions change. Local browser and protocol tests cannot establish live host behavior.

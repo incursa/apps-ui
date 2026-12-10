@@ -2,6 +2,14 @@
 
 This Razor Class Library exposes the `@incursa/apps-ui` browser assets as static web assets, adds small Tag Helpers for common markup, and renders ordinary MVC/Razor views as MCP App HTML resources.
 
+Install a released version from nuget.org.
+
+```sh
+dotnet add package Incursa.Apps.UI.AspNetCore
+```
+
+To consume a build from source, pack the library and restore the `.nupkg` from a local package source.
+
 Register services and assets:
 
 ```csharp
@@ -38,3 +46,5 @@ builder.Services.AddMcpServer()
 ```
 
 The renderer does not add authentication data, cookies, or credentials to generated HTML. Host bridge code remains the application’s responsibility and should use the official MCP Apps browser SDK directly.
+
+Licensed under Apache-2.0. See the included `LICENSE` and `NOTICE` files.

@@ -9,31 +9,37 @@ The browser package has no React dependency. Semantic HTML is the public surface
 - [`packages/apps-ui`](packages/apps-ui): CSS tokens, component classes, TypeScript APIs, and custom elements.
 - [`src/Incursa.Apps.UI.AspNetCore`](src/Incursa.Apps.UI.AspNetCore): static web assets, Tag Helpers, Razor-to-HTML rendering, and official MCP Apps resource registration.
 - [`samples/Incursa.Apps.UI.Showcase`](samples/Incursa.Apps.UI.Showcase): component gallery, synthetic customer/project/task/invoice application, and MCP server.
-- [`plugin`](plugin): portable private plugin package metadata and example skill.
+- [`plugin`](plugin): portable plugin metadata and example skill.
 - [`docs`](docs): architecture, coverage, upstream pins, MCP integration, and deployment guidance.
-- [Package consumption](docs/package-consumption.md) covers exact-version installs and verification from local artifacts.
+- [Package consumption](docs/package-consumption.md) covers nuget.org installation, local artifacts, and package verification.
+
+## Installation
+
+After the first release, install the Razor Class Library from nuget.org.
+
+```sh
+dotnet add package Incursa.Apps.UI.AspNetCore
+```
+
+Until then, build and pack from source and restore the NuGet package from a local folder. The `@incursa/apps-ui` workspace stays marked `"private": true`. Use the tarball created by `npm pack` or the Razor library's static web assets. [Package consumption guide](docs/package-consumption.md)
 
 ## Quick start
 
-Build and test the browser package:
+Use Node.js 22.12 or later (including Node.js 24) and the .NET 10 SDK to build and run the repository checks.
 
-```powershell
-npm install
+```sh
+npm ci
 npm run verify
-npm run test:browser
-```
-
-Build and test the .NET integration:
-
-```powershell
 dotnet restore Incursa.Apps.UI.slnx
 dotnet build Incursa.Apps.UI.slnx -c Release --no-restore
+npx playwright install chromium
+npm run test:browser
 dotnet test Incursa.Apps.UI.slnx -c Release --no-build
 ```
 
-Run the showcase:
+Run the showcase.
 
-```powershell
+```sh
 dotnet run --project samples/Incursa.Apps.UI.Showcase -f net10.0
 ```
 
@@ -102,8 +108,16 @@ Use the official `@modelcontextprotocol/ext-apps` `App` class in the application
 
 See [`docs/developer-experience.md`](docs/developer-experience.md), [`docs/architecture.md`](docs/architecture.md), [`docs/component-coverage.md`](docs/component-coverage.md), and [`docs/deployment.md`](docs/deployment.md).
 
-## Validation boundary
+## Protocol and host support
 
-Automated checks cover TypeScript behavior, .NET rendering, static assets, the standalone showcase, Chromium keyboard behavior, responsive layouts, axe WCAG checks, visual baselines, package creation, and bundle budgets. Live ChatGPT rendering, private installation, WorkOS tenant configuration, Cloudflare Tunnel ingress, and OpenAI-specific sidebar/mention/expanded-mode behaviors remain manual deployment checks.
+**Implemented and tested locally.** The showcase implements MCP tool and resource shapes for Razor-rendered App resources. .NET tests exercise rendering, static assets, and resource registration. Chromium tests exercise the standalone showcase and the App bridge against a simulated host, including keyboard behavior, responsive layouts, and axe accessibility checks. CI also checks Windows visual baselines, package creation, and bundle budgets.
 
-No npm package, NuGet package, plugin, public ingress, or production deployment is published by this repository workflow without explicit owner authorization.
+**Unverified in live hosts.** Rendering, OAuth, and host-specific behavior such as sidebar, mention, or expanded display modes in ChatGPT, Claude, and other MCP hosts require live testing. Hosted deployment and OAuth readiness depend on the hosting application and its configuration. [Deployment guide](docs/deployment.md)
+
+## Contributing and release preparation
+
+See [Contributing](CONTRIBUTING.md) for development checks and pull requests, and [Security](SECURITY.md) for private vulnerability reporting. The owner controls package, plugin, and deployment publication. [Publication readiness checklist](docs/publication-readiness.md)
+
+## License
+
+Incursa Apps UI is licensed under Apache-2.0. See [LICENSE](LICENSE), [NOTICE](NOTICE), and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

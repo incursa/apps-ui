@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "incursa-apps-ui-showcase",
   "version": "0.1.0",
-  "description": "Private synthetic component gallery and Razor-rendered MCP App showcase.",
+  "description": "Synthetic component gallery and Razor-rendered MCP App showcase.",
   "author": { "name": "Incursa" },
   "extensions": {
     "com.openai": {

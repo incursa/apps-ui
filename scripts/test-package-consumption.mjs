@@ -1,3 +1,19 @@
+/*
+ * Copyright (c) Incursa
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { mkdir, rm, writeFile, readdir } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
@@ -48,6 +64,7 @@ await mkdir(nugetConsumer, { recursive: true });
 await writeFile(resolve(nugetConsumer, "Consumer.csproj"), `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>net10.0</TargetFrameworks><ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally></PropertyGroup><ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App"/><PackageReference Include="Incursa.Apps.UI.AspNetCore" Version="0.1.0"/></ItemGroup></Project>`);
 await writeFile(resolve(nugetConsumer, "Class1.cs"), `using Incursa.Apps.UI.AspNetCore; using Microsoft.Extensions.DependencyInjection; internal static class Consumer { internal static IServiceCollection AddUi(IServiceCollection services) => services.AddIncursaAppsUi(); }`);
 await writeFile(resolve(nugetConsumer, "NuGet.Config"), `<?xml version="1.0" encoding="utf-8"?><configuration><packageSources><clear/><add key="local" value="${artifacts}"/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources><packageSourceMapping><packageSource key="local"><package pattern="Incursa.*"/></packageSource><packageSource key="nuget.org"><package pattern="*"/></packageSource></packageSourceMapping></configuration>`);
-run("dotnet", ["restore", "Consumer.csproj", "--configfile", "NuGet.Config"], nugetConsumer);
-run("dotnet", ["build", "Consumer.csproj", "-c", "Release", "--no-restore"], nugetConsumer);
+const consumerProps = ["-p:ImportDirectoryBuildProps=false"];
+run("dotnet", ["restore", "Consumer.csproj", "--configfile", "NuGet.Config", ...consumerProps], nugetConsumer);
+run("dotnet", ["build", "Consumer.csproj", "-c", "Release", "--no-restore", ...consumerProps], nugetConsumer);
 console.log("npm and NuGet package consumption checks passed");

@@ -1,6 +1,6 @@
 # Agent Instructions
 
-This repository is the private authority for `@incursa/apps-ui` and `Incursa.Apps.UI.AspNetCore`.
+This repository is the source of truth for `@incursa/apps-ui` and `Incursa.Apps.UI.AspNetCore`.
 
 - Keep the browser package framework-independent. React must not be a runtime dependency.
 - Prefer semantic HTML and CSS. Add custom elements only for behavior that native HTML does not provide consistently.
