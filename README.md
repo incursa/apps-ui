@@ -11,11 +11,17 @@ The browser package has no React dependency. Semantic HTML is the public surface
 - [`samples/Incursa.Apps.UI.Showcase`](samples/Incursa.Apps.UI.Showcase): component gallery, synthetic customer/project/task/invoice application, and MCP server.
 - [`plugin`](plugin): portable plugin metadata and example skill.
 - [`docs`](docs): architecture, coverage, upstream pins, MCP integration, and deployment guidance.
-- [Package consumption](docs/package-consumption.md) covers exact-version installs and verification from local artifacts.
+- [Package consumption](docs/package-consumption.md) covers nuget.org installation, local artifacts, and package verification.
 
 ## Installation
 
-The browser package and Razor Class Library have yet to be published on npmjs.org and nuget.org. Build and pack from source, then install the npm tarball by path and restore the NuGet package from a local folder feed. Public registry publication is planned and requires owner approval. [Package consumption guide](docs/package-consumption.md)
+After the first release, install the Razor Class Library from nuget.org.
+
+```sh
+dotnet add package Incursa.Apps.UI.AspNetCore
+```
+
+Until then, build and pack from source and restore the NuGet package from a local folder. The `@incursa/apps-ui` workspace stays marked `"private": true`. Use the tarball created by `npm pack` or the Razor library's static web assets. [Package consumption guide](docs/package-consumption.md)
 
 ## Quick start
 

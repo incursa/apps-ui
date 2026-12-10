@@ -14,6 +14,8 @@ The showcase leaves OAuth wiring to the hosting application. If the application 
 
 ## Hosting and ingress
 
+Applications that use the Razor Class Library can restore a released version from nuget.org or restore a package built from source. Both paths include the browser static web assets. [Package consumption](package-consumption.md)
+
 Install the matching ASP.NET Core runtime, deploy a Release publish directory, and run the application as a restricted service account. Bind Kestrel to loopback or a restricted network interface behind a self-hosted reverse proxy or tunnel that terminates TLS. Keep `/health` available for local supervision. Route Streamable HTTP to `/mcp`.
 
 For a reverse proxy on the same host, bind the production service to loopback.

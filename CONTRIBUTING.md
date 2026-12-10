@@ -30,4 +30,10 @@ Ubuntu CI uses `npx playwright install --with-deps chromium` to install system d
 
 Open a focused pull request with a description of the change and the checks you ran. Use synthetic data in code, tests, issues, and pull requests. Keep credentials, private contact information, real host details, and tenant or organization identifiers out of submissions.
 
+The repository ruleset requires pull requests into `main`. The `build-test-pack` and `visual-regression` checks must pass before merging.
+
 Contributions are licensed under Apache-2.0 under Section 5 of the [Apache License](LICENSE). Submit the change through a pull request without a required DCO sign-off. To report a vulnerability, follow the [security policy](SECURITY.md).
+
+## NuGet releases
+
+Maintainers dispatch **Build and publish public packages** from `main` with an explicit stable `package_version` in `x.y.z` form. After a required reviewer approves the `public-nuget-publish` job, the workflow uses nuget.org trusted publishing to release the Razor library, verifies the published package, and tags the source as `v<version>`. Keep `@incursa/apps-ui` marked `"private": true`. [Publication readiness](docs/publication-readiness.md)

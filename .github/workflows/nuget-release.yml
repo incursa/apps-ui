@@ -1,0 +1,299 @@
+name: Build and publish public packages
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      package_version:
+        description: Stable release version (x.y.z)
+        required: true
+        type: string
+
+concurrency:
+  group: apps-ui-release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PACKAGE_ID: Incursa.Apps.UI.AspNetCore
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Resolve stable package version
+        id: version
+        shell: bash
+        env:
+          REQUESTED_VERSION: ${{ inputs.package_version }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            version="$REQUESTED_VERSION"
+          else
+            version="$(sed -nE 's|^[[:space:]]*<Version>([^<]+)</Version>[[:space:]]*$|\1|p' \
+              "src/$PACKAGE_ID/$PACKAGE_ID.csproj")"
+          fi
+
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Package version must be stable SemVer in x.y.z form." >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  validate:
+    needs: version
+    runs-on: ubuntu-latest
+    outputs:
+      package_version: ${{ needs.version.outputs.version }}
+      artifact_name: apps-ui-packages-${{ needs.version.outputs.version }}
+    env:
+      PACKAGE_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        env:
+          # Keep SDK selection independent of the runner's preinstalled SDKs.
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: 10.0.x
+      - run: npm ci
+      - run: npm run verify
+      - run: dotnet restore Incursa.Apps.UI.slnx
+      - name: Build the solution
+        run: dotnet build Incursa.Apps.UI.slnx -c Release --no-restore --warnaserror -p:Version="$PACKAGE_VERSION" -p:ContinuousIntegrationBuild=true
+      - run: dotnet test Incursa.Apps.UI.slnx -c Release --no-build
+
+      - name: Pack and validate the Razor library
+        shell: bash
+        run: |
+          dotnet pack "src/$PACKAGE_ID/$PACKAGE_ID.csproj" -c Release --no-build \
+            -o artifacts/packages -p:PackageVersion="$PACKAGE_VERSION"
+
+          shopt -s nullglob
+          packages=(artifacts/packages/*.nupkg artifacts/packages/*.snupkg)
+          package="artifacts/packages/$PACKAGE_ID.$PACKAGE_VERSION.nupkg"
+          if [[ "${#packages[@]}" != 1 || "${packages[0]:-}" != "$package" || ! -f "$package" ]]; then
+            echo "Expected exactly one package at $package." >&2
+            exit 1
+          fi
+
+          entries="$(unzip -Z1 "$package")"
+          for entry in LICENSE NOTICE README.md; do
+            if ! grep -Fxq "$entry" <<< "$entries"; then
+              echo "Missing $entry in $package." >&2
+              exit 1
+            fi
+          done
+          nuspec="$(unzip -p "$package" "$PACKAGE_ID.nuspec")"
+          if ! grep -Eq '^[[:space:]]*<license type="expression">Apache-2\.0</license>[[:space:]]*$' <<< "$nuspec"; then
+            echo "Expected the Apache-2.0 license expression in $package." >&2
+            exit 1
+          fi
+
+      - name: Create immutable release manifest
+        shell: bash
+        run: |
+          file="$PACKAGE_ID.$PACKAGE_VERSION.nupkg"
+          checksum="$(sha256sum "artifacts/packages/$file" | cut -d ' ' -f 1)"
+          jq -n \
+            --arg repo "$GITHUB_REPOSITORY" --arg commit "$GITHUB_SHA" \
+            --arg created "$(date -u +%FT%TZ)" \
+            --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --arg id "$PACKAGE_ID" --arg version "$PACKAGE_VERSION" --arg file "$file" --arg sha "$checksum" \
+            '{
+              schemaVersion: 1,
+              artifactKind: "nuget-packages",
+              sourceRepository: $repo,
+              sourceCommitSha: $commit,
+              releaseVersion: $version,
+              createdAt: $created,
+              artifacts: [{ file: $file, sha256: $sha, metadata: { packageId: $id, packageVersion: $version } }],
+              artifactMetadata: {},
+              evidence: [{ kind: "github-actions", reference: $run }]
+            }' > artifacts/packages/release-manifest.json
+
+      - name: Upload immutable package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: apps-ui-packages-${{ needs.version.outputs.version }}
+          path: |
+            artifacts/packages/Incursa.Apps.UI.AspNetCore.${{ needs.version.outputs.version }}.nupkg
+            artifacts/packages/release-manifest.json
+          if-no-files-found: error
+
+  publish_nuget_org:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    # The nuget.org trusted-publishing policy and protected GitHub environment must exist before first use.
+    environment: public-nuget-publish
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    env:
+      PACKAGE_VERSION: ${{ needs.validate.outputs.package_version }}
+    steps:
+      - name: Download immutable package
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ needs.validate.outputs.artifact_name }}
+          path: release
+
+      - name: Validate release manifest and package allowlist
+        shell: bash
+        run: |
+          file="$PACKAGE_ID.$PACKAGE_VERSION.nupkg"
+          shopt -s nullglob dotglob
+          files=(release/*)
+          if [[ "${#files[@]}" != 2 || ! -f "release/$file" || ! -f release/release-manifest.json ]]; then
+            echo "Expected the allowlisted package and release manifest." >&2
+            exit 1
+          fi
+
+          checksum="$(sha256sum "release/$file" | cut -d ' ' -f 1)"
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg commit "$GITHUB_SHA" \
+            --arg id "$PACKAGE_ID" --arg version "$PACKAGE_VERSION" --arg file "$file" --arg sha "$checksum" \
+            '.schemaVersion == 1 and .artifactKind == "nuget-packages" and
+             .sourceRepository == $repo and .sourceCommitSha == $commit and .releaseVersion == $version and
+             .artifacts == [{ file: $file, sha256: $sha, metadata: { packageId: $id, packageVersion: $version } }]' \
+            release/release-manifest.json >/dev/null || {
+              echo "Release manifest does not match the source, package allowlist, or SHA-256." >&2
+              exit 1
+            }
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Check whether the package is already published
+        id: check_published
+        shell: bash
+        run: |
+          # Both checks compare the same package contents after NuGet repository signing.
+          cat > "$RUNNER_TEMP/verify-published-package" <<'BASH'
+          set -euo pipefail
+          mode="$1"
+          temp_dir="$(mktemp -d)"
+          trap 'rm -rf "$temp_dir"' EXIT
+          id_lower="${PACKAGE_ID,,}"
+          url="https://api.nuget.org/v3-flatcontainer/$id_lower/$PACKAGE_VERSION/$id_lower.$PACKAGE_VERSION.nupkg"
+          expected="release/$PACKAGE_ID.$PACKAGE_VERSION.nupkg"
+          actual="$temp_dir/published.nupkg"
+
+          payload_hashes() {
+            local package="$1" directory="$2"
+            unzip -qq "$package" -d "$directory"
+            # Signing adds a signature and relationship. Packing can rename the generated core-properties part.
+            rm -f "$directory/.signature.p7s" "$directory/_rels/.rels"
+            rm -rf "$directory/package/services/metadata/core-properties"
+            (cd "$directory" && find . -type f -print0 | sort -z | xargs -0 sha256sum)
+          }
+
+          for attempt in {1..60}; do
+            status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --retry 3 \
+              --output "$actual" --write-out '%{http_code}' "$url")"
+            case "$status" in
+              200)
+                dotnet nuget verify "$actual" --all
+                payload_hashes "$expected" "$temp_dir/expected" > "$temp_dir/expected.sha256"
+                payload_hashes "$actual" "$temp_dir/actual" > "$temp_dir/actual.sha256"
+                if ! diff -u "$temp_dir/expected.sha256" "$temp_dir/actual.sha256"; then
+                  echo "$PACKAGE_ID $PACKAGE_VERSION exists on nuget.org with a different payload." >&2
+                  exit 1
+                fi
+                echo "Verified signature and matching payload for $PACKAGE_ID $PACKAGE_VERSION on nuget.org."
+                if [[ "$mode" == check ]]; then
+                  echo "publish=false" >> "$GITHUB_OUTPUT"
+                fi
+                exit 0
+                ;;
+              404)
+                if [[ "$mode" == check ]]; then
+                  echo "publish=true" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+                ;;
+              *)
+                echo "Could not inspect $PACKAGE_ID $PACKAGE_VERSION on nuget.org (HTTP $status)." >&2
+                exit 1
+                ;;
+            esac
+            if [[ "$attempt" != 60 ]]; then
+              sleep 10
+            fi
+          done
+          echo "$PACKAGE_ID $PACKAGE_VERSION is not visible on nuget.org." >&2
+          exit 1
+          BASH
+          bash "$RUNNER_TEMP/verify-published-package" check
+
+      - name: Request short-lived nuget.org API key
+        if: steps.check_published.outputs.publish == 'true'
+        id: nuget_login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: McAravey
+
+      - name: Publish the validated package to nuget.org
+        if: steps.check_published.outputs.publish == 'true'
+        shell: bash
+        env:
+          NUGET_API_KEY: ${{ steps.nuget_login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "release/$PACKAGE_ID.$PACKAGE_VERSION.nupkg" \
+            --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --no-symbols --skip-duplicate
+
+      - name: Verify signature and payload on nuget.org
+        if: steps.check_published.outputs.publish == 'true'
+        shell: bash
+        run: bash "$RUNNER_TEMP/verify-published-package" wait
+
+  tag_release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [validate, publish_nuget_org]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Tag the published source
+        shell: bash
+        env:
+          PACKAGE_VERSION: ${{ needs.validate.outputs.package_version }}
+        run: |
+          tag="v$PACKAGE_VERSION"
+          if git rev-parse --verify "refs/tags/$tag" >/dev/null 2>&1; then
+            if [[ "$(git cat-file -t "refs/tags/$tag")" != tag ||
+                  "$(git rev-list -n 1 "refs/tags/$tag")" != "$GITHUB_SHA" ]]; then
+              echo "Existing tag $tag is not an annotated tag for the released commit." >&2
+              exit 1
+            fi
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" -m "Release $tag" "$GITHUB_SHA"
+          git push origin "refs/tags/$tag"

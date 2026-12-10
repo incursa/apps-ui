@@ -2,6 +2,8 @@
 
 Framework-independent Apps SDK-inspired UI for HTML, Razor, and MCP Apps.
 
+This workspace stays marked `"private": true` and npm publication is out of scope. Build and pack it with `npm pack -w @incursa/apps-ui` after running `npm run build` at the repository root. Install the resulting tarball from its local path or use the static web assets included in `Incursa.Apps.UI.AspNetCore`.
+
 ```html
 <link rel="stylesheet" href="/node_modules/@incursa/apps-ui/dist/apps-ui.css">
 <script type="module">import "@incursa/apps-ui";</script>

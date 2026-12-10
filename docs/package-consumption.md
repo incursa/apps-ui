@@ -1,6 +1,16 @@
 # Package consumption
 
-Build and pack from source to install `@incursa/apps-ui` and `Incursa.Apps.UI.AspNetCore` today. Public publication to npmjs.org and nuget.org requires the repository owner's approval and is planned. Use the version from the artifact filename in place of `<version>` throughout this guide.
+## Install from nuget.org
+
+Install the Razor Class Library from nuget.org once the owner dispatches the release workflow and the first release is published. No version has been published yet. Until then, use the local build below.
+
+```sh
+dotnet add package Incursa.Apps.UI.AspNetCore
+```
+
+To pin a specific release, pass `--version '[<version>]'`. Use the version from nuget.org or the local artifact filename in place of `<version>`.
+
+The `@incursa/apps-ui` workspace remains `"private": true` and npm publication is out of scope. Install the tarball from `npm pack` or use the browser assets bundled as Razor static web assets in `Incursa.Apps.UI.AspNetCore`.
 
 ## Build and pack local artifacts
 
@@ -51,7 +61,9 @@ Run the repository checks after `npm run build`.
 
 ## Confirm artifact identity and release status
 
-Compare the SHA-256 digest of the file you intend to install with the digest recorded for that exact artifact. Use `sha256sum` on systems that provide it or `Get-FileHash -Algorithm SHA256` in PowerShell. Inspect the NuGet archive and its embedded `.nuspec` to confirm the package ID, version, and contents.
+The **Build and publish public packages** workflow uploads `apps-ui-packages-<version>` with the original NuGet package and `release-manifest.json`. Check the manifest's source repository, commit SHA, release version, and package metadata. Compare the SHA-256 digest of the workflow's package with its manifest entry. Nuget.org signs the published archive, which changes its archive digest. The workflow verifies the published signature and compares the package contents after signing. [Release workflow](../.github/workflows/nuget-release.yml)
+
+Use `sha256sum` on systems that provide it or `Get-FileHash -Algorithm SHA256` in PowerShell. Inspect the NuGet archive and its embedded `.nuspec` to confirm the package ID, version, and contents.
 
 ```sh
 sha256sum 'artifacts/incursa-apps-ui-<version>.tgz' 'artifacts/Incursa.Apps.UI.AspNetCore.<version>.nupkg'
@@ -62,29 +74,9 @@ unzip -l 'artifacts/Incursa.Apps.UI.AspNetCore.<version>.nupkg'
 Get-FileHash -Algorithm SHA256 -Path 'artifacts/incursa-apps-ui-<version>.tgz', 'artifacts/Incursa.Apps.UI.AspNetCore.<version>.nupkg'
 ```
 
-## Public registry installation after publication
-
-After the chosen version appears on the public registries, install it with an exact version. NuGet uses square brackets to pin both bounds of the version range.
-
-```sh
-npm install --save-exact '@incursa/apps-ui@<version>'
-dotnet add package Incursa.Apps.UI.AspNetCore --version '[<version>]'
-```
-
-## Private registry or mirror (optional)
-
-If your organization mirrors packages, configure the npm scope and NuGet source in your consumer environment. Keep credentials in a user or CI secret.
-
-```ini
-@incursa:registry=https://npm.example.com/
-//npm.example.com/:_authToken=${NPM_READ_TOKEN}
-```
-
-For a NuGet mirror, replace the local source in the example configuration with a source named `mirror` at `https://nuget.example.com/v3/index.json` and use that same key in the package source mapping. If authentication is required, supply it through your credential provider or the `NuGetPackageSourceCredentials_mirror` environment variable with the value `Username=<read-user>;Password=<read-token>`.
-
 ## Host access limitations
 
-Local artifact checks restore public dependencies and exercise the showcase on loopback. A hosted deployment also needs working HTTPS ingress and DNS, OAuth resource-server validation, and end-to-end tests in the intended MCP host. A mirror setup also requires a restore check from an authorized client. See [Deployment](deployment.md) for hosting and authentication setup.
+Local artifact checks restore public dependencies and exercise the showcase on loopback. A hosted deployment also needs working HTTPS ingress and DNS, OAuth resource-server validation, and end-to-end tests in the intended MCP host. [Hosting and authentication setup](deployment.md)
 
 ### Hosted readiness checklist
 

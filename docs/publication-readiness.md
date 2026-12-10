@@ -34,17 +34,22 @@ Check that both scans completed and investigate findings, including unverified r
 
 ## Public-consumer path
 
-The npm package `@incursa/apps-ui` and NuGet package `Incursa.Apps.UI.AspNetCore` have yet to be published on the public registries. Consumers can [build, pack, and install local artifacts](package-consumption.md). Keep `"private": true` in the publishable npm workspace until the owner approves publication.
+Consumers install released versions of `Incursa.Apps.UI.AspNetCore` from nuget.org or build and pack a NuGet artifact locally. Keep `"private": true` for `@incursa/apps-ui` because npm publication is out of scope. Consumers can use the browser tarball from `npm pack` or the Razor library's static web assets. [Package consumption](package-consumption.md)
 
-## Workflow and secret exposure
+## Release workflow
 
-- Forked `pull_request` workflows receive no repository secrets and use a read-only `GITHUB_TOKEN`. Check workflow triggers, permissions, and pinned dependencies before opening the repository to forks. [GitHub fork workflow behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflows-in-forked-repositories)
-- [The private NuGet release workflow](../.github/workflows/private-nuget-release.yml) uses `workflow_dispatch` and runs release jobs only on `main`. Promotion calls a reusable workflow in a private organization repository and requires a reviewer through the protected environment. A public repository cannot call the private reusable workflow. Decide whether to keep private releases in a separate private repository, move the reusable workflow to a public repository, or replace it with public registry publishing. Keep any required feed credentials in the environment or secret store. [Reusable workflow access rules](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#access-to-reusable-workflows)
-- Non-secret configuration variables printed in existing Actions run logs reveal private feed details. Review those logs and artifacts and delete the affected records or explicitly accept the exposure before changing visibility.
+- **Build and publish public packages** validates pull requests and pushes to `main`. Publishing to nuget.org and tagging require a manual dispatch from `main`. The `public-nuget-publish` environment requires a reviewer. Nuget.org trusted publishing exchanges a GitHub OIDC token for a short-lived API key and uses no stored publishing key. [Release workflow](../.github/workflows/nuget-release.yml) · [NuGet trusted publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)
+- The owner reviewed the earlier release run log and accepted its disclosure of non-secret variables for the retired internal NuGet source.
+
+## Repository policy
+
+- Maintain the ruleset for `main`. It requires a pull request with zero required approvals and passing `build-test-pack` and `visual-regression` checks. It blocks force pushes and branch deletion.
+- Keep secret scanning with push protection and Dependabot alerts and security updates enabled. Enable private vulnerability reporting immediately after the repository becomes public. The reporting instructions in `SECURITY.md` depend on it. Verify all these settings after the visibility change.
+- Keep forked `pull_request` workflows on a read-only `GITHUB_TOKEN` without repository secrets. Review workflow triggers, permissions, and pinned dependencies when changing them. [GitHub fork workflow behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflows-in-forked-repositories)
 
 ## Known limitations
 
-Local protocol tests, browser tests against a simulated host, and .NET tests cover the checked-in integration. Live rendering and behavior in ChatGPT, Claude, and other MCP hosts remain unverified. Hosted ingress or tunnel setup, OAuth readiness, and authenticated private feed restore require owner validation. See the [deployment checks](deployment.md#installing-in-an-mcp-host).
+Local protocol tests, browser tests against a simulated host, and .NET tests cover the checked-in integration. Live rendering and behavior in ChatGPT, Claude, and other MCP hosts remain unverified. Hosted ingress or tunnel setup and OAuth readiness require owner validation. [Deployment checks](deployment.md#installing-in-an-mcp-host)
 
 ## Provenance
 
@@ -52,8 +57,8 @@ Git history records existing work as general-purpose library maintenance. Record
 
 ## Owner-only release steps
 
-1. Complete the audit, review and delete stale merged branches as appropriate, and decide how to handle existing Actions logs and artifacts.
-2. Configure protection for `main` through branch protection or a ruleset requiring PR review and passing CI checks.
-3. Resolve the private release workflow's publishing path, then change repository visibility with owner approval.
-4. Enable private vulnerability reporting, secret scanning and push protection, and Dependabot alerts. Verify their settings after the visibility change.
-5. When public package publication is approved, remove `"private": true` from the browser package and publish the npm and NuGet artifacts through an approved workflow. Tag the release.
+1. Change repository visibility after reviewing the scope of public content.
+2. Enable private vulnerability reporting under Security settings.
+3. Before the first release, create the `public-nuget-publish` GitHub environment with a required reviewer. Configure the nuget.org trusted publishing policy for `incursa/apps-ui`, `.github/workflows/nuget-release.yml`, and `public-nuget-publish`. Reserve the `Incursa.Apps.UI.AspNetCore` package ID through nuget.org's ID prefix reservation process. [NuGet ID prefix reservation](https://learn.microsoft.com/en-us/nuget/nuget-org/id-prefix-reservation)
+4. Dispatch **Build and publish public packages** from `main` with the stable version to release and have the required reviewer approve publication.
+5. Keep `"private": true` in the `@incursa/apps-ui` workspace.
