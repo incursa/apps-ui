@@ -11,6 +11,7 @@ The browser package has no React dependency. Semantic HTML is the public surface
 - [`samples/Incursa.Apps.UI.Showcase`](samples/Incursa.Apps.UI.Showcase): component gallery, synthetic customer/project/task/invoice application, and MCP server.
 - [`plugin`](plugin): portable private plugin package metadata and example skill.
 - [`docs`](docs): architecture, coverage, upstream pins, MCP integration, and deployment guidance.
+- [Package consumption](docs/package-consumption.md) covers exact-version installs and verification from local artifacts.
 
 ## Quick start
 
