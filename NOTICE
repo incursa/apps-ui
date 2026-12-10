@@ -1,0 +1,14 @@
+Incursa Apps UI
+Copyright (c) Incursa
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+Portions adapt design-token names, representative values, and behavioral
+references from OpenAI Apps SDK UI, licensed under the MIT License.
+Reference commit: 0f00143c7a639906f1621fe58e1b6be7b5bea46d
+Reference package: @openai/apps-sdk-ui 0.2.2
+
+Incursa components are independently maintained and are not official
+OpenAI components.
+
+See THIRD-PARTY-NOTICES.md for third-party licenses and attribution.

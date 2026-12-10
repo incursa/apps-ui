@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "description": "Framework-independent OpenAI Apps SDK-inspired UI components for HTML, Razor, and MCP Apps.",
+  "author": "Incursa",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/incursa/apps-ui.git",
+    "directory": "packages/apps-ui"
+  },
+  "homepage": "https://github.com/incursa/apps-ui/tree/main/packages/apps-ui#readme",
+  "bugs": { "url": "https://github.com/incursa/apps-ui/issues" },
   "type": "module",
   "sideEffects": [
     "./dist/apps-ui.css",
@@ -28,6 +36,7 @@
   "files": [
     "dist",
     "README.md",
+    "LICENSE",
     "NOTICE"
   ],
   "scripts": {
@@ -46,5 +55,5 @@
   "engines": {
     "node": ">=20"
   },
-  "license": "UNLICENSED"
+  "license": "Apache-2.0"
 }

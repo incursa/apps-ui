@@ -3,7 +3,7 @@
   "mcpServers": {
     "incursa-apps-ui-showcase": {
       "type": "streamable-http",
-      "url": "https://replace-with-private-development-host.example/mcp"
+      "url": "https://your-mcp-host.example/mcp"
     }
   }
 }

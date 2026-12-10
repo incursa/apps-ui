@@ -38,3 +38,5 @@ builder.Services.AddMcpServer()
 ```
 
 The renderer does not add authentication data, cookies, or credentials to generated HTML. Host bridge code remains the application’s responsibility and should use the official MCP Apps browser SDK directly.
+
+Licensed under Apache-2.0. See the included `LICENSE` and `NOTICE` files.

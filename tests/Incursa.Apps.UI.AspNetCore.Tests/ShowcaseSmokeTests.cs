@@ -1,19 +1,38 @@
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.Hosting;
-using Shouldly;
-using System.Net;
-using Microsoft.Extensions.DependencyInjection;
-using Incursa.Apps.UI.AspNetCore;
-using Incursa.Apps.UI.Showcase;
-using ModelContextProtocol.Server;
+// Copyright (c) Incursa
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
 
 namespace Incursa.Apps.UI.AspNetCore.Tests;
+
+using System.Net;
+using Incursa.Apps.UI.AspNetCore;
+using Incursa.Apps.UI.Showcase;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol.Server;
+using Shouldly;
 
 public sealed class ShowcaseSmokeTests : IClassFixture<WebApplicationFactory<Program>>
 {
     private readonly HttpClient client;
     private readonly WebApplicationFactory<Program> factory;
-    public ShowcaseSmokeTests(WebApplicationFactory<Program> factory) { this.factory = factory; client = factory.CreateClient(); }
+
+    public ShowcaseSmokeTests(WebApplicationFactory<Program> factory)
+    {
+        this.factory = factory;
+        client = factory.CreateClient();
+    }
 
     [Fact]
     public async Task DashboardAndAssetsRender()

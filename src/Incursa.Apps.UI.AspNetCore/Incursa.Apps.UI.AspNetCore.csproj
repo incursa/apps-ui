@@ -14,6 +14,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="$(MSBuildThisFileDirectory)..\..\LICENSE" Pack="true" PackagePath="/" Link="LICENSE" />
     <None Include="..\..\packages\apps-ui\NOTICE" Pack="true" PackagePath="/" Link="NOTICE" />
   </ItemGroup>
 </Project>

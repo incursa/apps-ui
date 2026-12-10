@@ -43,3 +43,5 @@ Interactive composites coordinate semantic light-DOM markup:
 The package has no React runtime dependency. OpenAI reference provenance is recorded in [`NOTICE`](NOTICE).
 
 The optional `@incursa/apps-ui/markdown` entry adds the sanitized Markdown element and renderer. Use `@incursa/apps-ui/theme` to set the theme from a separately bundled script without registering the custom elements again.
+
+Licensed under Apache-2.0. See the included `LICENSE` and `NOTICE` files.
