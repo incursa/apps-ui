@@ -3,8 +3,13 @@
   <h1 class="apps-heading">Synthetic business dashboard</h1>
   <p class="apps-muted" role="status" data-customer-status>Connecting to the MCP host…</p>
   <p class="apps-alert" data-tone="danger" role="alert" data-customer-error hidden></p>
+  <div class="apps-cluster">
+    <button type="button" class="apps-btn" data-variant="secondary" data-display-toggle aria-describedby="dashboard-display-mode" disabled>Switch display mode</button>
+    <p class="apps-muted" id="dashboard-display-mode" data-display-mode aria-live="polite"></p>
+  </div>
   <apps-card as="section" class="apps-stack" aria-labelledby="embedded-customers">
     <h2 class="apps-heading" id="embedded-customers">Customers</h2>
+    <p class="apps-muted" data-model-context-unavailable hidden>This host does not support sharing the selected customer as model context.</p>
     <form data-customer-search>
       <fieldset class="apps-cluster" disabled>
         <legend class="apps-visually-hidden">Search customers</legend>
@@ -30,6 +35,7 @@
     <form data-customer-form>
       <fieldset class="apps-stack" disabled>
         <legend class="apps-visually-hidden">Customer fields</legend>
+        <p class="apps-muted" aria-live="polite" data-customer-stale></p>
         <input name="id" type="hidden" />
         <label class="apps-field"><span class="apps-label">Name</span><input class="apps-input" name="name" required maxlength="100" /></label>
         <label class="apps-field"><span class="apps-label">Email</span><input class="apps-input" name="email" type="email" required maxlength="254" /></label>
@@ -37,7 +43,19 @@
         <div class="apps-cluster">
           <button class="apps-btn" type="submit">Save customer</button>
           <button class="apps-btn" data-variant="secondary" type="button" data-customer-clear hidden>Cancel edit</button>
+          <button class="apps-btn" data-variant="secondary" type="button" data-customer-reload hidden>Reload latest values</button>
+          <button class="apps-btn" data-variant="secondary" type="button" data-customer-keep-editing hidden>Keep editing</button>
         </div>
+      </fieldset>
+    </form>
+  </apps-card>
+  <apps-card as="section" aria-labelledby="dashboard-message">
+    <h2 class="apps-heading" id="dashboard-message">Message</h2>
+    <p class="apps-muted" id="dashboard-message-unavailable" data-message-unavailable hidden>This host does not support sending text messages.</p>
+    <form data-message-form>
+      <fieldset class="apps-stack" aria-label="Message composer" aria-describedby="dashboard-message-unavailable" disabled>
+        <label class="apps-field"><span class="apps-label">Message draft</span><textarea class="apps-textarea" name="draft" rows="2" required></textarea></label>
+        <div class="apps-cluster"><button type="submit" class="apps-btn">Send message</button></div>
       </fieldset>
     </form>
   </apps-card>
