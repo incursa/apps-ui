@@ -1,7 +1,25 @@
-import { test, expect, type APIRequestContext } from "@playwright/test";
+import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
+import type {
+  McpUiHostCapabilities, McpUiHostContext, McpUiHostContextChangedNotification, McpUiToolResultNotification
+} from "@modelcontextprotocol/ext-apps";
 
 type RpcMessage = { jsonrpc: "2.0"; id?: number | string; method?: string; params?: Record<string, unknown> };
-type RpcResponse = { id?: RpcMessage["id"]; result?: Record<string, unknown>; error?: { message: string } };
+type RpcResponse = { id?: RpcMessage["id"]; result?: Record<string, unknown>; error?: { code: number; message: string } };
+type TestHostContext = Pick<McpUiHostContext, "theme" | "displayMode" | "availableDisplayModes">;
+type HostNotification =
+  | { method: McpUiHostContextChangedNotification["method"]; params: TestHostContext }
+  | { method: McpUiToolResultNotification["method"]; params: { content: { type: "text"; text: string }[] } };
+
+declare global {
+  interface Window {
+    dashboardHost: {
+      requests: RpcMessage[];
+      nextReplies: Record<string, RpcResponse>;
+      notify: (notification: HostNotification) => void;
+    };
+    proxyShowcaseTool: (message: RpcMessage) => Promise<RpcResponse>;
+  }
+}
 
 async function rpc(request: APIRequestContext, message: Omit<RpcMessage, "jsonrpc">): Promise<RpcResponse> {
   const response = await request.post("/mcp", {
@@ -18,7 +36,16 @@ async function rpc(request: APIRequestContext, message: Omit<RpcMessage, "jsonrp
   return response.json();
 }
 
-test("embedded customer controls call the real tools and refresh through a sandboxed iframe", async ({ page, request }, testInfo) => {
+const dashboardCapabilities: McpUiHostCapabilities = {
+  serverTools: {}, updateModelContext: { text: {} }, message: { text: {} }
+};
+
+async function mountDashboard(
+  page: Page,
+  request: APIRequestContext,
+  hostCapabilities: McpUiHostCapabilities = dashboardCapabilities,
+  hostContext: TestHostContext = { theme: "dark", displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] }
+) {
   const initialization = await rpc(request, {
     id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "showcase-test", version: "1" } }
   });
@@ -32,29 +59,58 @@ test("embedded customer controls call the real tools and refresh through a sandb
   await page.exposeFunction("proxyShowcaseTool", (message: RpcMessage) =>
     rpc(request, { id: message.id, method: message.method, params: message.params }));
   await page.setContent("<iframe title='MCP dashboard' sandbox='allow-scripts allow-forms' style='width:100%;height:85vh'></iframe>");
-  await page.evaluate(resourceHtml => {
+  await page.evaluate(({ resourceHtml, hostCapabilities, hostContext }) => {
     const frame = document.querySelector("iframe")!;
-    const host = window as Window & { proxyShowcaseTool(message: RpcMessage): Promise<RpcResponse> };
+    const post = (message: RpcResponse | HostNotification) => frame.contentWindow?.postMessage({ jsonrpc: "2.0", ...message }, "*");
+    const host: Window["dashboardHost"] = { requests: [], nextReplies: {}, notify: post };
+    window.dashboardHost = host;
     window.addEventListener("message", async ({ source, data }) => {
       if (source !== frame.contentWindow || data?.id == null) return;
+      host.requests.push(data);
       let reply: RpcResponse;
-      if (data.method === "ui/initialize") {
-        reply = { id: data.id, result: {
+      if (host.nextReplies[data.method]) {
+        reply = host.nextReplies[data.method];
+        delete host.nextReplies[data.method];
+      } else if (data.method === "ui/initialize") {
+        reply = { result: {
           protocolVersion: data.params.protocolVersion,
           hostInfo: { name: "Local test host", version: "1" },
-          hostCapabilities: { serverTools: {} }, hostContext: { theme: "dark" }
+          hostCapabilities, hostContext
         } };
       } else if (data.method === "tools/call") {
-        reply = await host.proxyShowcaseTool(data);
+        reply = await window.proxyShowcaseTool(data);
+      } else if (data.method === "ui/update-model-context" || data.method === "ui/message") {
+        reply = { result: {} };
+      } else if (data.method === "ui/request-display-mode") {
+        reply = { result: { mode: data.params.mode } };
       } else {
         return;
       }
-      frame.contentWindow?.postMessage({ jsonrpc: "2.0", ...reply }, "*");
+      post({ ...reply, id: data.id });
     });
     frame.srcdoc = resourceHtml!;
-  }, html);
+  }, { resourceHtml: html, hostCapabilities, hostContext });
 
-  const ui = page.frameLocator("iframe");
+  return {
+    ui: page.frameLocator("iframe"),
+    browserErrors,
+    paramsFor: (method: string) => page.evaluate(method =>
+      window.dashboardHost.requests.filter(request => request.method === method).map(request => request.params), method),
+    replyOnce: (method: string, response: RpcResponse) => page.evaluate(({ method, response }) => {
+      window.dashboardHost.nextReplies[method] = response;
+    }, { method, response }),
+    notify: (notification: HostNotification) => page.evaluate(notification => {
+      window.dashboardHost.notify(notification);
+    }, notification)
+  };
+}
+
+function selection(name: string, id: string, status = "Active") {
+  return { content: [{ type: "text", text: `Selected customer: ${name} (ID ${id}, status ${status}).` }] };
+}
+
+test("embedded customer controls call the real tools and refresh through a sandboxed iframe", async ({ page, request }, testInfo) => {
+  const { ui, browserErrors, paramsFor } = await mountDashboard(page, request);
   await expect(ui.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(ui.getByRole("row").filter({ hasText: "Aster Works" })).toBeVisible();
   for (const name of ["Search customers", "Customer fields"]) {
@@ -81,6 +137,169 @@ test("embedded customer controls call the real tools and refresh through a sandb
   await ui.getByRole("button", { name: "Save customer" }).click();
   await expect(ui.getByRole("status")).toContainText("Customer saved. Results refreshed.");
   await expect(ui.getByRole("row").filter({ hasText: `${name} updated` })).toBeVisible();
+  expect(await paramsFor("ui/update-model-context")).toEqual([
+    { content: [{ type: "text", text: expect.stringContaining(name) }] },
+    { content: [] }
+  ]);
+  expect(browserErrors).toEqual([]);
+});
+
+test("selection replaces model context and Cancel edit clears it", async ({ page, request }) => {
+  const { ui, browserErrors, paramsFor } = await mountDashboard(page, request);
+  await ui.getByRole("button", { name: "Edit Aster Works" }).click();
+  await ui.getByRole("button", { name: "Edit Blue Peak Labs" }).click();
+  await ui.getByRole("button", { name: "Cancel edit" }).click();
+  await expect(ui.getByRole("heading", { name: "New customer" })).toBeVisible();
+  await expect.poll(() => paramsFor("ui/update-model-context")).toEqual([
+    selection("Aster Works", "C-001"),
+    selection("Blue Peak Labs", "C-002"),
+    { content: [] }
+  ]);
+  expect(await paramsFor("ui/initialize")).toEqual([{
+    appInfo: { name: "incursa-apps-ui-showcase", version: "0.1.0" },
+    appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+    protocolVersion: expect.any(String)
+  }]);
+  expect(browserErrors).toEqual([]);
+});
+
+test("messages validate the draft, keep it on errors, and clear it on success", async ({ page, request }) => {
+  const { ui, browserErrors, paramsFor, replyOnce } = await mountDashboard(page, request);
+  const draft = ui.getByRole("textbox", { name: "Message draft" });
+  const send = ui.getByRole("button", { name: "Send message" });
+  await draft.fill("   ");
+  await send.click();
+  await expect(ui.getByRole("alert")).toHaveText("Enter a message before sending.");
+  expect(await paramsFor("ui/message")).toEqual([]);
+
+  const text = "Summarize the current results.";
+  await draft.fill(text);
+  await replyOnce("ui/message", { error: { code: -32000, message: "Message delivery failed." } });
+  await send.click();
+  await expect(ui.getByRole("alert")).toContainText("Message delivery failed.");
+  await expect(draft).toHaveValue(text);
+
+  await replyOnce("ui/message", { result: { isError: true } });
+  await send.click();
+  await expect(ui.getByRole("alert")).toHaveText("The host did not accept the message.");
+  await expect(draft).toHaveValue(text);
+
+  await send.click();
+  await expect(ui.getByRole("status")).toHaveText("Message sent.");
+  await expect(draft).toHaveValue("");
+  await expect(ui.getByRole("alert")).toBeHidden();
+  expect(await paramsFor("ui/message")).toEqual(Array(3).fill({ role: "user", content: [{ type: "text", text }] }));
+  expect(browserErrors).toEqual([]);
+});
+
+test("display controls follow the modes and theme reported by the host", async ({ page, request }) => {
+  const { ui, browserErrors, paramsFor, replyOnce, notify } = await mountDashboard(page, request);
+  const fullscreen = ui.getByRole("button", { name: "Switch to fullscreen" });
+  const inline = ui.getByRole("button", { name: "Switch to inline" });
+  const mode = ui.locator("[data-display-mode]");
+  await expect(mode).toHaveText("Current display mode is inline.");
+
+  await replyOnce("ui/request-display-mode", { result: { mode: "inline" } });
+  await fullscreen.click();
+  await expect(fullscreen).toBeEnabled();
+  await expect(mode).toHaveText("Current display mode is inline.");
+
+  await fullscreen.click();
+  await expect(mode).toHaveText("Current display mode is fullscreen.");
+  await notify({
+    method: "ui/notifications/host-context-changed",
+    params: { theme: "light", availableDisplayModes: ["fullscreen"] }
+  });
+  await expect(ui.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(inline).toBeDisabled();
+  await expect(inline).toHaveAccessibleDescription(/does not offer a display mode switch/);
+  await notify({
+    method: "ui/notifications/host-context-changed",
+    params: { displayMode: "fullscreen", availableDisplayModes: ["inline", "fullscreen"] }
+  });
+  await inline.click();
+  await expect(mode).toHaveText("Current display mode is inline.");
+  await notify({ method: "ui/notifications/host-context-changed", params: { displayMode: "fullscreen" } });
+  await expect(mode).toHaveText("Current display mode is fullscreen.");
+  await expect(inline).toBeEnabled();
+  expect(await paramsFor("ui/request-display-mode")).toEqual([
+    { mode: "fullscreen" }, { mode: "fullscreen" }, { mode: "inline" }
+  ]);
+  expect(browserErrors).toEqual([]);
+});
+
+test("a host without optional capabilities gets explanations and disabled controls", async ({ page, request }) => {
+  const { ui, browserErrors, paramsFor } = await mountDashboard(page, request, {}, {});
+  await expect(ui.getByRole("status")).toHaveText("This host does not support customer tools.");
+  await expect(ui.getByRole("button", { name: "Search" })).toBeDisabled();
+  await expect(ui.getByText("This host does not support sharing the selected customer as model context.")).toBeVisible();
+  await expect(ui.getByRole("textbox", { name: "Message draft" })).toBeDisabled();
+  await expect(ui.getByRole("button", { name: "Send message" })).toBeDisabled();
+  await expect(ui.getByRole("group", { name: "Message composer" })).toHaveAccessibleDescription(
+    "This host does not support sending text messages."
+  );
+  const modeToggle = ui.getByRole("button", { name: "Switch display mode" });
+  await expect(modeToggle).toBeDisabled();
+  await expect(modeToggle).toHaveAccessibleDescription("The host does not offer a display mode switch.");
+  await expect(ui.getByRole("alert")).toBeHidden();
+  for (const method of ["tools/call", "ui/update-model-context", "ui/message", "ui/request-display-mode"]) {
+    expect(await paramsFor(method)).toEqual([]);
+  }
+  expect(browserErrors).toEqual([]);
+});
+
+test("host refreshes preserve dirty edits when a customer changes or leaves the results", async ({ page, request }, testInfo) => {
+  const { ui, browserErrors, paramsFor, notify } = await mountDashboard(page, request);
+  const project = testInfo.project.name;
+  const email = `mcp-refresh-${project}@example.test`;
+  // Keep Aster Works and Blue Peak Labs on the first ascending page and Evergreen Transit first descending.
+  const name = `Canary MCP refresh ${project}`;
+  const initial = await rpc(request, {
+    id: 4, method: "tools/call", params: { name: "save_demo_customer", arguments: { name, email, status: "Active" } }
+  });
+  expect(initial.result?.isError).toBeFalsy();
+  const { Id: customerId } = initial.result?.structuredContent as { Id: string };
+  const search = ui.getByRole("searchbox", { name: "Name or email" });
+  await search.fill(email);
+  await ui.getByRole("button", { name: "Search" }).click();
+  await ui.getByRole("button", { name: `Edit ${name}` }).click();
+  const nameField = ui.getByLabel("Name", { exact: true });
+  const stale = ui.locator("[data-customer-stale]");
+  await nameField.fill("Unsaved name");
+
+  const latestName = `${name} updated`;
+  async function updateFromHost(updatedEmail: string) {
+    const updated = await rpc(request, {
+      id: 5, method: "tools/call",
+      params: { name: "save_demo_customer", arguments: { id: customerId, name: latestName, email: updatedEmail, status: "Review" } }
+    });
+    expect(updated.result?.isError).toBeFalsy();
+    await notify({ method: "ui/notifications/tool-result", params: { content: [{ type: "text", text: "Customer saved." }] } });
+  }
+
+  await updateFromHost(email);
+  await expect(stale).toContainText("This customer changed in the latest results.");
+  await expect(nameField).toHaveValue("Unsaved name");
+  await ui.getByRole("button", { name: "Keep editing" }).click();
+  await expect(nameField).toBeFocused();
+  await expect(nameField).toHaveValue("Unsaved name");
+  await ui.getByRole("button", { name: "Reload latest values" }).click();
+  await expect(nameField).toHaveValue(latestName);
+  await expect(ui.getByLabel("Status")).toHaveValue("Review");
+  await expect(stale).toBeEmpty();
+
+  await nameField.fill("Still editing");
+  await updateFromHost(`mcp-refresh-moved-${project}@example.test`);
+  await expect(stale).toContainText("This customer is no longer in the results.");
+  await expect(nameField).toHaveValue("Still editing");
+  await expect.poll(() => paramsFor("ui/update-model-context")).toEqual([
+    selection(name, customerId),
+    selection(latestName, customerId, "Review"),
+    { content: [] }
+  ]);
+  await ui.getByRole("button", { name: "Discard edits" }).click();
+  await expect(ui.getByRole("heading", { name: "New customer" })).toBeVisible();
+  await expect(nameField).toHaveValue("");
   expect(browserErrors).toEqual([]);
 });
 

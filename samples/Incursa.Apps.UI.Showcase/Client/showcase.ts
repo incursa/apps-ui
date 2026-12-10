@@ -1,4 +1,4 @@
-import { App } from "@modelcontextprotocol/ext-apps";
+import { App, type McpUiDisplayMode, type McpUiHostContext } from "@modelcontextprotocol/ext-apps";
 import { setAppsTheme } from "@incursa/apps-ui/theme";
 
 type Customer = { Id: string; Name: string; Email: string; Status: string };
@@ -30,11 +30,11 @@ function checkedResult(result: ToolResult): unknown {
   return result.structuredContent;
 }
 
-function bindDashboard(root: HTMLElement, app: App): () => Promise<void> {
+function bindDashboard(root: HTMLElement, app: App) {
   const rows = root.querySelector<HTMLTableSectionElement>("[data-customer-rows]")!;
   const search = root.querySelector<HTMLFormElement>("[data-customer-search]")!;
   const form = root.querySelector<HTMLFormElement>("[data-customer-form]")!;
-  const fieldsets = root.querySelectorAll<HTMLFieldSetElement>("fieldset");
+  const customerFields = [search, form].map(element => element.querySelector("fieldset")!);
   const status = root.querySelector<HTMLElement>("[data-customer-status]")!;
   const error = root.querySelector<HTMLElement>("[data-customer-error]")!;
   const empty = root.querySelector<HTMLElement>("[data-customer-empty]")!;
@@ -42,6 +42,16 @@ function bindDashboard(root: HTMLElement, app: App): () => Promise<void> {
   const next = root.querySelector<HTMLButtonElement>("[data-customer-next]")!;
   const editor = root.querySelector<HTMLElement>("[data-customer-editor]")!;
   const clear = root.querySelector<HTMLButtonElement>("[data-customer-clear]")!;
+  const stale = root.querySelector<HTMLElement>("[data-customer-stale]")!;
+  const reload = root.querySelector<HTMLButtonElement>("[data-customer-reload]")!;
+  const keepEditing = root.querySelector<HTMLButtonElement>("[data-customer-keep-editing]")!;
+  const contextUnavailable = root.querySelector<HTMLElement>("[data-model-context-unavailable]")!;
+  const messageForm = root.querySelector<HTMLFormElement>("[data-message-form]")!;
+  const messageFields = messageForm.querySelector("fieldset")!;
+  const messageUnavailable = root.querySelector<HTMLElement>("[data-message-unavailable]")!;
+  const draft = messageForm.elements.namedItem("draft") as HTMLTextAreaElement;
+  const modeToggle = root.querySelector<HTMLButtonElement>("[data-display-toggle]")!;
+  const modeNotice = root.querySelector<HTMLElement>("[data-display-mode]")!;
   const id = form.elements.namedItem("id") as HTMLInputElement;
   const name = form.elements.namedItem("name") as HTMLInputElement;
   const email = form.elements.namedItem("email") as HTMLInputElement;
@@ -52,15 +62,57 @@ function bindDashboard(root: HTMLElement, app: App): () => Promise<void> {
   let pageCount = 1;
   let busy = false;
   let refreshPending = false;
+  let canUseTools = false;
+  let canShareContext = false;
+  let canSendMessage = false;
+  let customers: Customer[] = [];
+  let editing: Customer | undefined;
+  let sharedContext: string | undefined = "";
+  let displayMode: McpUiDisplayMode | undefined;
+  let displayModeRevision = 0;
 
-  function updateControls(disabled: boolean) {
-    fieldsets.forEach(fieldset => { fieldset.disabled = disabled; });
-    rows.querySelectorAll("button").forEach(button => { button.disabled = disabled; });
-    previous.disabled = disabled || currentPage <= 1;
-    next.disabled = disabled || currentPage >= pageCount;
+  function displayTarget() {
+    return displayMode === "inline" ? "fullscreen" : displayMode ? "inline" : undefined;
+  }
+
+  function updateDisplayControls() {
+    const target = displayTarget();
+    const canSwitch = target && app.getHostContext()?.availableDisplayModes?.includes(target);
+    modeToggle.disabled = busy || !canSwitch;
+    modeToggle.textContent = target ? `Switch to ${target}` : "Switch display mode";
+    const currentMode = displayMode === "pip" ? "picture-in-picture" : displayMode;
+    const description = currentMode ? `Current display mode is ${currentMode}.` : "";
+    const unavailable = canSwitch ? "" : "The host does not offer a display mode switch.";
+    const notice = [description, unavailable].filter(Boolean).join(" ");
+    if (modeNotice.textContent !== notice) modeNotice.textContent = notice;
+  }
+
+  function updateHostContext(context?: McpUiHostContext) {
+    if (context?.displayMode) {
+      displayMode = context.displayMode;
+      displayModeRevision++;
+    }
+    updateDisplayControls();
+  }
+
+  function updateControls() {
+    const toolsDisabled = busy || !canUseTools;
+    customerFields.forEach(fieldset => { fieldset.disabled = toolsDisabled; });
+    rows.querySelectorAll("button").forEach(button => { button.disabled = toolsDisabled; });
+    previous.disabled = toolsDisabled || currentPage <= 1;
+    next.disabled = toolsDisabled || currentPage >= pageCount;
+    messageFields.disabled = busy || !canSendMessage;
+    updateDisplayControls();
+  }
+
+  function showStaleNotice(message: string, latest?: Customer) {
+    if (stale.textContent !== message) stale.textContent = message;
+    reload.hidden = keepEditing.hidden = !message;
+    reload.textContent = latest ? "Reload latest values" : "Discard edits";
   }
 
   function edit(customer?: Customer) {
+    editing = customer;
     form.reset();
     if (customer) {
       id.value = customer.Id;
@@ -72,17 +124,68 @@ function bindDashboard(root: HTMLElement, app: App): () => Promise<void> {
     }
     editor.textContent = customer ? `Edit ${customer.Name}` : "New customer";
     clear.hidden = !customer;
+    showStaleNotice("");
+  }
+
+  function currentCustomer() {
+    return customers.find(customer => customer.Id === editing?.Id);
+  }
+
+  function matchesEditor(customer: Customer) {
+    return name.value === customer.Name && email.value === customer.Email && formStatus.value === customer.Status;
+  }
+
+  function reconcileEditor() {
+    if (!editing) return;
+    const latest = currentCustomer();
+    if (latest && latest.Name === editing.Name && latest.Email === editing.Email && latest.Status === editing.Status) {
+      showStaleNotice("");
+    } else if (matchesEditor(editing)) {
+      edit(latest);
+    } else {
+      showStaleNotice(latest
+        ? "This customer changed in the latest results. Your edits are still in the form."
+        : "This customer is no longer in the results. Your edits are still in the form.", latest);
+    }
+  }
+
+  function showError(message: string) {
+    error.textContent = message;
+    error.hidden = false;
+  }
+
+  async function syncModelContext() {
+    if (!canShareContext) return;
+    const customer = currentCustomer();
+    const text = customer ? `Selected customer: ${customer.Name} (ID ${customer.Id}, status ${customer.Status}).` : "";
+    if (text === sharedContext) return;
+    sharedContext = undefined;
+    try {
+      await app.updateModelContext({ content: text ? [{ type: "text", text }] : [] });
+      sharedContext = text;
+    } catch {
+      showError("The selected customer could not be synchronized with the host’s model context.");
+    }
+  }
+
+  async function selectCustomer(customer?: Customer) {
+    await run(undefined, async () => {
+      edit(customer);
+      await syncModelContext();
+    });
+    name.focus();
   }
 
   async function load(page: number, filter: string): Promise<void> {
     const result = await app.callServerTool({ name: "list_demo_customers", arguments: { query: filter, page, pageSize: 3 } });
     const data = readPage(checkedResult(result));
+    customers = data.Items;
     query = filter;
     currentPage = data.Page;
     pageCount = Math.max(1, Math.ceil(data.Total / data.PageSize));
     root.querySelector("[data-customer-page]")!.textContent = `Page ${currentPage} of ${pageCount}`;
     empty.hidden = data.Items.length > 0;
-    rows.replaceChildren(...data.Items.map(customer => {
+    rows.replaceChildren(...customers.map(customer => {
       const row = document.createElement("tr");
       row.insertCell().textContent = customer.Name;
       row.insertCell().textContent = customer.Email;
@@ -95,43 +198,64 @@ function bindDashboard(root: HTMLElement, app: App): () => Promise<void> {
       button.type = "button";
       button.className = "apps-btn";
       button.dataset.variant = "secondary";
+      button.disabled = busy;
       button.textContent = "Edit";
       button.setAttribute("aria-label", `Edit ${customer.Name}`);
-      button.addEventListener("click", () => { edit(customer); name.focus(); });
+      button.addEventListener("click", () => { void selectCustomer(customer); });
       row.insertCell().append(button);
       return row;
     }));
     status.textContent = `${data.Total} matching customers.`;
+    reconcileEditor();
+    await syncModelContext();
   }
 
-  async function run(message: string, operation: () => Promise<void>) {
+  async function run(message: string | undefined, operation: () => Promise<void>, clearError = true) {
     if (busy) return;
     busy = true;
-    error.hidden = true;
-    status.textContent = message;
-    updateControls(true);
+    if (clearError) error.hidden = true;
+    if (message) status.textContent = message;
+    updateControls();
     try {
       await operation();
     } catch (cause) {
       status.textContent = "";
-      error.textContent = cause instanceof Error ? cause.message : "The request failed.";
-      error.hidden = false;
+      showError(cause instanceof Error ? cause.message : "The request failed.");
     } finally {
       busy = false;
-      updateControls(false);
       if (refreshPending) {
         refreshPending = false;
         void refresh();
+      } else {
+        updateControls();
       }
     }
   }
 
   async function refresh() {
+    if (!canUseTools) return;
     if (busy) {
       refreshPending = true;
       return;
     }
-    await run("Loading customers…", () => load(currentPage, query));
+    await run("Loading customers…", () => load(currentPage, query), false);
+  }
+
+  function start() {
+    const capabilities = app.getHostCapabilities();
+    canUseTools = Boolean(capabilities?.serverTools);
+    canShareContext = Boolean(capabilities?.updateModelContext?.text);
+    canSendMessage = Boolean(capabilities?.message?.text);
+    contextUnavailable.hidden = canShareContext;
+    messageUnavailable.hidden = canSendMessage;
+    if (canSendMessage) messageFields.removeAttribute("aria-describedby");
+    updateHostContext(app.getHostContext());
+    updateControls();
+    if (canUseTools) {
+      void refresh();
+    } else {
+      status.textContent = "This host does not support customer tools.";
+    }
   }
 
   search.addEventListener("submit", event => {
@@ -140,7 +264,9 @@ function bindDashboard(root: HTMLElement, app: App): () => Promise<void> {
   });
   previous.addEventListener("click", () => { void run("Loading customers…", () => load(currentPage - 1, query)); });
   next.addEventListener("click", () => { void run("Loading customers…", () => load(currentPage + 1, query)); });
-  clear.addEventListener("click", () => { edit(); name.focus(); });
+  clear.addEventListener("click", () => { void selectCustomer(); });
+  reload.addEventListener("click", () => { void selectCustomer(currentCustomer()); });
+  keepEditing.addEventListener("click", () => { name.focus(); });
   form.addEventListener("submit", event => {
     event.preventDefault();
     const values = { name: name.value, email: email.value, status: formStatus.value, ...(id.value ? { id: id.value } : {}) };
@@ -148,6 +274,7 @@ function bindDashboard(root: HTMLElement, app: App): () => Promise<void> {
       const saved = checkedResult(await app.callServerTool({ name: "save_demo_customer", arguments: values }));
       if (!isCustomer(saved)) throw new Error("The save returned an unexpected result. Search to check the record.");
       edit();
+      await syncModelContext();
       searchInput.value = saved.Email;
       try {
         await load(1, saved.Email);
@@ -158,19 +285,53 @@ function bindDashboard(root: HTMLElement, app: App): () => Promise<void> {
       editor.focus();
     });
   });
-  return refresh;
+
+  messageForm.addEventListener("submit", event => {
+    event.preventDefault();
+    if (!canSendMessage) return;
+    const text = draft.value.trim();
+    if (!text) {
+      showError("Enter a message before sending.");
+      draft.focus();
+      return;
+    }
+    void run("Sending message…", async () => {
+      const result = await app.sendMessage({ role: "user", content: [{ type: "text", text }] });
+      if (result.isError) throw new Error("The host did not accept the message.");
+      draft.value = "";
+      status.textContent = "Message sent.";
+    });
+  });
+
+  modeToggle.addEventListener("click", () => {
+    const target = displayTarget();
+    if (!target || !app.getHostContext()?.availableDisplayModes?.includes(target)) return;
+    void run(undefined, async () => {
+      const revision = displayModeRevision;
+      const result = await app.requestDisplayMode({ mode: target });
+      if (revision === displayModeRevision) displayMode = result.mode;
+    });
+  });
+
+  return { start, refresh, updateHostContext };
 }
 
 const dashboard = document.querySelector<HTMLElement>("[data-customer-app]");
 if (window.parent !== window) {
-  const app = new App({ name: "incursa-apps-ui-showcase", version: "0.1.0" });
-  const refresh = dashboard && bindDashboard(dashboard, app);
-  app.onhostcontextchanged = context => { if (context.theme) setAppsTheme(context.theme); };
-  app.ontoolresult = () => { if (refresh) void refresh(); };
+  const app = new App(
+    { name: "incursa-apps-ui-showcase", version: "0.1.0" },
+    dashboard ? { availableDisplayModes: ["inline", "fullscreen"] } : undefined
+  );
+  const controls = dashboard && bindDashboard(dashboard, app);
+  app.onhostcontextchanged = context => {
+    if (context.theme) setAppsTheme(context.theme);
+    controls?.updateHostContext(context);
+  };
+  app.ontoolresult = () => { void controls?.refresh(); };
   app.connect().then(() => {
     const theme = app.getHostContext()?.theme;
     if (theme) setAppsTheme(theme);
-    if (refresh) void refresh();
+    controls?.start();
   }).catch(() => {
     const status = dashboard?.querySelector("[data-customer-status]");
     if (status) status.textContent = "The MCP host connection could not be established.";
