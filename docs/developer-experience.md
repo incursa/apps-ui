@@ -135,3 +135,5 @@ Import the optional Markdown module on pages that render Markdown. Razor layouts
 Style semantic code with `.apps-code-block` and `pre > code`. The optional `apps-code-block` element connects a native `button[data-apps-copy-code]` and a `[data-apps-copy-status]` status region. When clipboard access is unavailable, the component selects the code for manual copying. Apply `.apps-code-keyword`, `.apps-code-string`, and `.apps-code-comment` to any highlighting spans your application provides.
 
 Use `<apps-icon name="info"></apps-icon>` for built-in decorative icons, or supply `label` for a standalone accessible icon. Icon-only buttons should carry the accessible label on the button itself. Native SVG can use the `.apps-icon` class.
+
+Component events bubble to document listeners with the same typed detail. Listen for `apps-toast` on `document` only. The packed declaration check uses strict TypeScript with ES2022 and bundler module resolution.

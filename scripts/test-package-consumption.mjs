@@ -49,6 +49,13 @@ import "@incursa/apps-ui/css";
 registerAppsUi();
 renderAppsMarkdown("# Example");
 setAppsTheme("light");
+document.createElement("apps-tabs").addEventListener("apps-tab-change", event => event.detail.id.toUpperCase());
+document.addEventListener("apps-combobox-change", event => {
+  event.detail.label.toUpperCase();
+  // @ts-expect-error Combobox events do not carry a sort direction.
+  event.detail.direction;
+});
+document.addEventListener("apps-toast", event => event.detail.message.toUpperCase());
 `);
 runNpm(["install", tarball, "--ignore-scripts", "--no-audit", "--package-lock=true"], npmConsumer);
 const lock = JSON.parse(await readFile(resolve(npmConsumer, "package-lock.json"), "utf8"));
@@ -57,6 +64,8 @@ if (!packed.integrity || installed?.integrity !== packed.integrity || installed.
   throw new Error("Installed npm package does not match the packed tarball.");
 }
 console.log(tarball, installed.version, installed.integrity);
+run(process.execPath, [resolve(root, "node_modules/typescript/bin/tsc"), "--noEmit", "--strict",
+  "--target", "ES2022", "--module", "ESNext", "--moduleResolution", "bundler", "index.ts"], npmConsumer);
 buildSync({
   absWorkingDir: npmConsumer,
   entryPoints: ["index.ts"],

@@ -492,7 +492,7 @@ declare global {
     "apps-code-block": AppsCodeBlockElement;
     "apps-icon": AppsIconElement;
   }
-  interface HTMLElementEventMap {
+  interface AppsComponentEventMap {
     "apps-theme-change": CustomEvent<AppsThemeChangeDetail>;
     "apps-tab-change": CustomEvent<AppsTabChangeDetail>;
     "apps-sort-change": CustomEvent<AppsSortChangeDetail>;
@@ -502,5 +502,6 @@ declare global {
     "apps-row-toggle": CustomEvent<AppsRowToggleDetail>;
     "apps-date-range-change": CustomEvent<AppsDateRange>;
   }
-  interface DocumentEventMap { "apps-toast": CustomEvent<AppsToastDetail>; }
+  interface HTMLElementEventMap extends AppsComponentEventMap {}
+  interface DocumentEventMap extends AppsComponentEventMap { "apps-toast": CustomEvent<AppsToastDetail>; }
 }
