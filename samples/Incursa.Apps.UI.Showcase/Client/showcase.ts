@@ -46,6 +46,17 @@ function checkedResult(result: ToolResult): unknown {
   return result.structuredContent;
 }
 
+function bindFormAction(form: HTMLFormElement, action: () => void) {
+  function activate(event: Event) {
+    event.preventDefault();
+    if (form.reportValidity()) action();
+  }
+
+  form.addEventListener("submit", activate);
+  // A script-only iframe blocks native form submission before dispatching the submit event.
+  form.querySelector('button[type="submit"]')!.addEventListener("click", activate);
+}
+
 function bindDashboard(root: HTMLElement, app: App) {
   const rows = root.querySelector<HTMLTableSectionElement>("[data-customer-rows]")!;
   const search = root.querySelector<HTMLFormElement>("[data-customer-search]")!;
@@ -274,8 +285,7 @@ function bindDashboard(root: HTMLElement, app: App) {
     }
   }
 
-  search.addEventListener("submit", event => {
-    event.preventDefault();
+  bindFormAction(search, () => {
     void run("Searching…", () => load(1, searchInput.value));
   });
   previous.addEventListener("click", () => { void run("Loading customers…", () => load(currentPage - 1, query)); });
@@ -283,8 +293,7 @@ function bindDashboard(root: HTMLElement, app: App) {
   clear.addEventListener("click", () => { void selectCustomer(); });
   reload.addEventListener("click", () => { void selectCustomer(currentCustomer()); });
   keepEditing.addEventListener("click", () => { name.focus(); });
-  form.addEventListener("submit", event => {
-    event.preventDefault();
+  bindFormAction(form, () => {
     const values = { name: name.value, email: email.value, status: formStatus.value, ...(id.value ? { id: id.value } : {}) };
     void run("Saving customer…", async () => {
       const saved = checkedResult(await app.callServerTool({ name: "save_demo_customer", arguments: values }));
@@ -302,8 +311,7 @@ function bindDashboard(root: HTMLElement, app: App) {
     });
   });
 
-  messageForm.addEventListener("submit", event => {
-    event.preventDefault();
+  bindFormAction(messageForm, () => {
     if (!canSendMessage) return;
     const text = draft.value.trim();
     if (!text) {

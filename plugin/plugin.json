@@ -5,6 +5,9 @@
   "description": "Synthetic component gallery and Razor-rendered MCP App showcase.",
   "author": { "name": "Incursa" },
   "extensions": {
+    "com.incursa": {
+      "mcpAuth": { "server": "incursa-apps-ui-showcase", "type": "none" }
+    },
     "com.openai": {
       "onboardingSkill": "./skills/incursa-apps-ui-showcase/SKILL.md",
       "interface": {
