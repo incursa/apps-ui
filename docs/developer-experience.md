@@ -139,3 +139,7 @@ Use `<apps-icon name="info"></apps-icon>` for built-in decorative icons, or supp
 Component events bubble to document listeners with the same typed detail. Listen for `apps-toast` on `document` only. The packed declaration check uses strict TypeScript with ES2022 and bundler module resolution.
 
 The native control in `apps-button` and `apps-icon-button` mirrors `aria-labelledby`, `form`, `name`, `value`, `formaction`, `formmethod`, `formenctype`, `formtarget` and `formnovalidate`. Remove submit overrides to inherit the form defaults.
+
+Menus maintain the native trigger’s expanded state and controls across style changes. Tooltips add their IDs alongside author descriptions and remove their references on disconnect.
+
+Each `apps-tabs` manages only its own tabs and panels. Nested changes bubble with the originating tab set as `event.target`.

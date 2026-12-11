@@ -56,11 +56,11 @@ class AppsButtonElement extends HTMLElement {
     this.sync();
   }
 
-  attributeChangedCallback(): void { this.sync(); }
+  attributeChangedCallback(name: string, previous: string | null): void { this.sync(name, previous); }
   override click(): void { this.control?.click(); }
   override focus(options?: FocusOptions): void { this.control?.focus(options); }
 
-  private sync(): void {
+  private sync(changed?: string, previous?: string | null): void {
     const button = this.control;
     if (!button) return;
     button.classList.add("apps-btn");
@@ -71,6 +71,14 @@ class AppsButtonElement extends HTMLElement {
     button.type = (this.getAttribute("type") as "button" | "submit" | "reset" | null) ?? "button";
     button.disabled = this.hasAttribute("disabled");
     for (const name of ["name", "value", "form", "formaction", "formmethod", "formenctype", "formtarget", "formnovalidate", "aria-labelledby", "title", "aria-pressed", "aria-expanded", "aria-controls", "aria-haspopup", "aria-describedby"]) {
+      if (name === "aria-describedby") {
+        const ids = new Set(button.getAttribute(name)?.split(/\s+/).filter(Boolean));
+        if (changed === name) for (const id of previous?.split(/\s+/) ?? []) ids.delete(id);
+        for (const id of this.getAttribute(name)?.split(/\s+/) ?? []) if (id) ids.add(id);
+        if (ids.size) button.setAttribute(name, [...ids].join(" ")); else button.removeAttribute(name);
+        continue;
+      }
+      if (["aria-expanded", "aria-controls", "aria-haspopup"].includes(name) && changed && changed !== name) continue;
       const value = this.getAttribute(name);
       if (value === null) button.removeAttribute(name); else button.setAttribute(name, value);
     }
@@ -115,14 +123,21 @@ class AppsTabsElement extends HTMLElement {
     this.sync();
   }
   disconnectedCallback(): void { this.removeEventListener("click", this.onClick); this.removeEventListener("keydown", this.onKeyDown); }
-  private tabs = (): HTMLElement[] => [...this.querySelectorAll<HTMLElement>('[role="tab"]')];
+  private tabs = (): HTMLElement[] => [...this.querySelectorAll<HTMLElement>('[role="tab"]')].filter(tab => tab.closest("apps-tabs") === this);
   private select(tab: HTMLElement, focus = false): void {
-    for (const item of this.tabs()) { const selected = item === tab; item.setAttribute("aria-selected", String(selected)); item.tabIndex = selected ? 0 : -1; const panel = this.querySelector<HTMLElement>(`#${CSS.escape(item.getAttribute("aria-controls") ?? "")}`); if (panel) panel.hidden = !selected; }
+    for (const item of this.tabs()) {
+      const selected = item === tab;
+      item.setAttribute("aria-selected", String(selected));
+      item.tabIndex = selected ? 0 : -1;
+      const id = item.getAttribute("aria-controls");
+      const panel = id && this.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
+      if (panel && panel.closest("apps-tabs") === this) panel.hidden = !selected;
+    }
     if (focus) tab.focus();
     this.dispatchEvent(new CustomEvent("apps-tab-change", { bubbles: true, detail: { id: tab.id } }));
   }
   private sync(): void { const tabs = this.tabs(); if (tabs.length) this.select(tabs.find(x => x.getAttribute("aria-selected") === "true") ?? tabs[0]); }
-  private onClick = (event: Event): void => { const tab = (event.target as Element).closest<HTMLElement>('[role="tab"]'); if (tab && this.contains(tab)) this.select(tab); };
+  private onClick = (event: Event): void => { const tab = (event.target as Element).closest<HTMLElement>('[role="tab"]'); if (tab?.closest("apps-tabs") === this) this.select(tab); };
   private onKeyDown = (event: KeyboardEvent): void => { if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return; const tabs = this.tabs(); const current = tabs.indexOf(event.target as HTMLElement); if (current < 0) return; event.preventDefault(); const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (current + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length; this.select(tabs[next], true); };
 }
 
@@ -153,6 +168,11 @@ class AppsSortableTableElement extends HTMLElement {
   };
 }
 
+// Triggers may be upgraded after their parent menu or a preceding tooltip.
+function afterButtonUpgrade(callback: () => void): void {
+  queueMicrotask(() => queueMicrotask(callback));
+}
+
 class AppsTooltipElement extends HTMLElement {
   static observedAttributes = ["for"];
   private target?: HTMLElement;
@@ -163,7 +183,7 @@ class AppsTooltipElement extends HTMLElement {
     this.id ||= nextId("apps-tooltip");
     this.setAttribute("role", "tooltip");
     this.hidden = true;
-    queueMicrotask(() => { if (this.isConnected) this.connectTarget(); });
+    afterButtonUpgrade(() => { if (this.isConnected) this.connectTarget(); });
   }
   disconnectedCallback(): void { this.disconnectTarget(); }
   attributeChangedCallback(): void { if (this.isConnected) this.connectTarget(); }
@@ -218,7 +238,7 @@ class AppsMenuElement extends HTMLElement {
   private menu?: HTMLElement;
   connectedCallback(): void {
     this.classList.add("apps-menu-host");
-    queueMicrotask(() => { if (this.isConnected) this.initialize(); });
+    afterButtonUpgrade(() => { if (this.isConnected) this.initialize(); });
   }
   private initialize(): void {
     if (this.trigger || this.menu) return;

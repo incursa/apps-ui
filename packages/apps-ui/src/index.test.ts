@@ -110,4 +110,29 @@ describe("apps ui custom elements", () => {
     expect(document.querySelector<HTMLTableRowElement>("#detail")!.hidden).toBe(false);
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
   });
+  it("keeps nested tab selection, focus and change origins independent", () => {
+    document.body.innerHTML = `<apps-tabs id="outer"><button id="one" role="tab" aria-controls="first">One</button>
+      <button id="two" role="tab" aria-controls="second">Two</button><section id="first" role="tabpanel">
+      <apps-tabs id="inner"><button id="ia" role="tab" aria-controls="pa">A</button>
+      <button id="ib" role="tab" aria-controls="pb">B</button><div role="tabpanel" id="pa"></div>
+      <div role="tabpanel" id="pb"></div></apps-tabs></section><section id="second" role="tabpanel"></section></apps-tabs>`;
+    const get = (id: string) => document.getElementById(id)!;
+    const origins: string[] = [];
+    get("outer").addEventListener("apps-tab-change", e => origins.push((e.target as HTMLElement).id));
+    get("ib").click();
+    for (const [from, key, to] of [["ib", "Home", "ia"], ["ia", "End", "ib"], ["ib", "ArrowRight", "ia"]]) {
+      get(from).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      expect(document.activeElement).toBe(get(to));
+      expect(get("one").getAttribute("aria-selected")).toBe("true");
+      expect(get("first").hidden).toBe(false);
+    }
+    get("two").click();
+    expect(get("first").hidden).toBe(true);
+    get("one").click();
+    expect(get("ia").tabIndex).toBe(0);
+    expect(get("ib").tabIndex).toBe(-1);
+    expect(get("pa").hidden).toBe(false);
+    expect(get("pb").hidden).toBe(true);
+    expect(origins).toEqual(["inner", "inner", "inner", "inner", "outer", "outer"]);
+  });
 });

@@ -289,3 +289,29 @@ test("native submitters forward validation, labels and per-button overrides", as
   await alt.click();
   await expect(page.locator("body")).toHaveAttribute("data-result", "/default post");
 });
+
+test("menu and tooltip relationships survive trigger edits", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("body").evaluate(body => {
+    body.innerHTML = `<span id="hint">Hint</span><apps-tooltip id="tip" for="trigger">More</apps-tooltip>
+      <apps-menu><apps-button id="trigger" aria-describedby="hint" data-apps-menu-trigger>Open</apps-button>
+      <div role="menu" id="actions"><button role="menuitem">Item</button></div></apps-menu>`;
+  });
+  const trigger = page.locator("#trigger button");
+  await expect(trigger).toHaveAttribute("aria-controls", "actions");
+  await page.locator("#trigger").evaluate(host => {
+    host.setAttribute("disabled", "");
+    host.removeAttribute("disabled");
+  });
+  await trigger.press("ArrowDown");
+  await page.locator("#trigger").evaluate(host => host.setAttribute("variant", "ghost"));
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+  await expect(trigger).toHaveAttribute("aria-controls", "actions");
+  await expect(trigger).toHaveAttribute("aria-describedby", "hint tip");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await page.locator("#tip").evaluate(tip => tip.remove());
+  await expect(trigger).toHaveAttribute("aria-describedby", "hint");
+});
