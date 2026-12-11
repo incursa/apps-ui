@@ -34,7 +34,7 @@ let componentId = 0;
 const nextId = (prefix: string): string => `${prefix}-${++componentId}`;
 
 class AppsButtonElement extends HTMLElement {
-  static observedAttributes = ["class", "type", "disabled", "name", "value", "form", "variant", "tone", "size", "label", "aria-label", "aria-pressed", "aria-expanded", "aria-controls", "aria-haspopup", "aria-describedby", "title"];
+  static observedAttributes = ["class", "type", "disabled", "name", "value", "form", "formaction", "formmethod", "formenctype", "formtarget", "formnovalidate", "aria-labelledby", "variant", "tone", "size", "label", "aria-label", "aria-pressed", "aria-expanded", "aria-controls", "aria-haspopup", "aria-describedby", "title"];
   private control?: HTMLButtonElement;
   private forwardedClasses = new Set<string>();
 
@@ -70,7 +70,7 @@ class AppsButtonElement extends HTMLElement {
     for (const className of this.forwardedClasses) button.classList.add(className);
     button.type = (this.getAttribute("type") as "button" | "submit" | "reset" | null) ?? "button";
     button.disabled = this.hasAttribute("disabled");
-    for (const name of ["name", "value", "form", "title", "aria-pressed", "aria-expanded", "aria-controls", "aria-haspopup", "aria-describedby"]) {
+    for (const name of ["name", "value", "form", "formaction", "formmethod", "formenctype", "formtarget", "formnovalidate", "aria-labelledby", "title", "aria-pressed", "aria-expanded", "aria-controls", "aria-haspopup", "aria-describedby"]) {
       const value = this.getAttribute(name);
       if (value === null) button.removeAttribute(name); else button.setAttribute(name, value);
     }

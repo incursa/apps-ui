@@ -137,3 +137,5 @@ Style semantic code with `.apps-code-block` and `pre > code`. The optional `apps
 Use `<apps-icon name="info"></apps-icon>` for built-in decorative icons, or supply `label` for a standalone accessible icon. Icon-only buttons should carry the accessible label on the button itself. Native SVG can use the `.apps-icon` class.
 
 Component events bubble to document listeners with the same typed detail. Listen for `apps-toast` on `document` only. The packed declaration check uses strict TypeScript with ES2022 and bundler module resolution.
+
+The native control in `apps-button` and `apps-icon-button` mirrors `aria-labelledby`, `form`, `name`, `value`, `formaction`, `formmethod`, `formenctype`, `formtarget` and `formnovalidate`. Remove submit overrides to inherit the form defaults.

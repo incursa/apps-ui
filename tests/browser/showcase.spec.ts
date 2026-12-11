@@ -254,3 +254,38 @@ test("representative gallery layout is visually stable", async ({ page }, testIn
   if (testInfo.project.name === "chromium") await page.locator("html").evaluate(element => (element as HTMLElement).dataset.theme = "dark");
   await expect(page).toHaveScreenshot(`gallery-${testInfo.project.name}.png`, { fullPage: true, animations: "disabled" });
 });
+
+test("native submitters forward validation, labels and per-button overrides", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("body").evaluate((body, html) => { body.innerHTML = html; }, `<span id="action">Send draft</span><form id="post" action="/default" method="post">
+    <input required><apps-button type="submit">Default</apps-button></form>
+    <apps-button id="alt" form="post" type="submit" formaction="/draft" formmethod="get"
+      formenctype="text/plain" formtarget="_blank" formnovalidate aria-labelledby="action">Save</apps-button>`);
+  await page.evaluate(() => document.querySelector("form")!.addEventListener("submit", event => {
+    event.preventDefault();
+    const button = event.submitter as HTMLButtonElement;
+    document.body.dataset.result = [button.getAttribute("formaction") ?? button.form!.getAttribute("action"),
+      button.getAttribute("formmethod") ?? button.form!.method].join(" ");
+  }));
+  const alt = page.locator("#alt button");
+  await expect(alt).toHaveAccessibleName("Send draft");
+  await expect(alt).toHaveAttribute("formtarget", "_blank");
+  await expect(alt).toHaveAttribute("formenctype", "text/plain");
+  await page.getByRole("button", { name: "Default" }).click();
+  await expect(page.locator("body")).not.toHaveAttribute("data-result");
+  await alt.click();
+  await expect(page.locator("body")).toHaveAttribute("data-result", "/draft get");
+  await page.locator("#alt").evaluate(host => {
+    for (const name of ["formaction", "formmethod", "formenctype", "formtarget", "formnovalidate", "aria-labelledby"]) host.removeAttribute(name);
+    host.setAttribute("disabled", "");
+    host.click();
+  });
+  await expect(alt).toBeDisabled();
+  await expect(alt).toHaveAccessibleName("Save");
+  await page.locator("#alt").evaluate(host => host.removeAttribute("disabled"));
+  await alt.click();
+  await expect(page.locator("body")).toHaveAttribute("data-result", "/draft get");
+  await page.locator("input").fill("ready");
+  await alt.click();
+  await expect(page.locator("body")).toHaveAttribute("data-result", "/default post");
+});
