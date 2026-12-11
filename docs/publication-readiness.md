@@ -69,3 +69,5 @@ Git history records existing work as general-purpose library maintenance. Record
 1. Confirm the `public-nuget-publish` environment still requires a reviewer and the nuget.org trusted publishing policy targets `incursa/apps-ui`, `.github/workflows/nuget-release.yml`, and that environment.
 2. Choose an unused stable version greater than the latest public version and dispatch **Build and publish public packages** from `main`.
 3. Review the validated package and its manifest before approving publication in the protected environment. The workflow verifies the public signature and payload before tagging the source.
+
+Before requesting a publishing key, the protected job checks the remote release tag and requires a new version above all stable versions in the public feed. Only an identical signature-verified payload skips the version ordering check. A conflicting or lightweight tag blocks retries too. Missing lookup evidence stops publication.

@@ -110,6 +110,11 @@ jobs:
       - name: Render packaged showcase resources
         run: npm run test:showcase-artifacts -- "artifacts/packages/$PACKAGE_ID.$PACKAGE_VERSION.nupkg"
 
+      - name: Check release policy fixtures
+        run: |
+          node --test scripts/verify-release.test.mjs
+          bash scripts/test-published-package.sh
+
       - name: Check candidate against nuget.org
         shell: bash
         run: |
@@ -217,6 +222,11 @@ jobs:
         id: check_published
         shell: bash
         run: bash scripts/verify-published-package.sh check "release/$PACKAGE_ID.$PACKAGE_VERSION.nupkg" "$PACKAGE_ID" "$PACKAGE_VERSION"
+
+      - name: Check release ordering and tag compatibility
+        env:
+          PUBLISH: ${{ steps.check_published.outputs.publish }}
+        run: node scripts/verify-release.mjs
 
       - name: Request short-lived nuget.org API key
         if: steps.check_published.outputs.publish == 'true'
