@@ -97,6 +97,8 @@ builder.Services.AddMcpServer()
 
 Use the official `@modelcontextprotocol/ext-apps` `App` class in the application script. This repository does not wrap the entire browser SDK.
 
+See [Browser bridge compatibility](docs/browser-compatibility.md) for npm SDK pins, the portable plugin ZIP preflight, and manual host acceptance.
+
 ## Design choices
 
 - Use native HTML for buttons, inputs, tables, details, progress, range, date, select, checkbox, radio, and dialog surfaces.

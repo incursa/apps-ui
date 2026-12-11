@@ -59,7 +59,7 @@ const dashboardCapabilities: McpUiHostCapabilities = {
 async function mountDashboard(
   page: Page,
   request: APIRequestContext,
-  hostCapabilities: McpUiHostCapabilities = dashboardCapabilities,
+  hostCapabilities: McpUiHostCapabilities | null = dashboardCapabilities,
   hostContext: TestHostContext = { theme: "dark", displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] }
 ) {
   const initialization = await rpc(request, {
@@ -74,7 +74,8 @@ async function mountDashboard(
   page.on("pageerror", error => browserErrors.push(error.message));
   await page.exposeFunction("proxyShowcaseTool", (message: RpcMessage) =>
     rpc(request, { id: message.id, method: message.method, params: message.params }));
-  await page.setContent("<iframe title='MCP dashboard' sandbox='allow-scripts allow-forms' style='width:100%;height:85vh'></iframe>");
+  if (hostCapabilities === null) await page.clock.install();
+  await page.setContent("<iframe title='MCP dashboard' sandbox='allow-scripts' style='width:100%;height:85vh'></iframe>");
   await page.evaluate(({ resourceHtml, hostCapabilities, hostContext }) => {
     const frame = document.querySelector("iframe")!;
     const post = (message: RpcResponse | HostNotification) => frame.contentWindow?.postMessage({ jsonrpc: "2.0", ...message }, "*");
@@ -83,6 +84,7 @@ async function mountDashboard(
     window.addEventListener("message", async ({ source, data }) => {
       if (source !== frame.contentWindow || data?.id == null) return;
       host.requests.push(data);
+      if (hostCapabilities === null) return;
       let reply: RpcResponse;
       if (host.nextReplies[data.method]) {
         reply = host.nextReplies[data.method];
@@ -127,6 +129,7 @@ function selection(name: string, id: string, status = "Active") {
 
 test("embedded customer controls call the real tools and refresh through a sandboxed iframe", async ({ page, request }, testInfo) => {
   const { ui, browserErrors, paramsFor } = await mountDashboard(page, request);
+  await expect(page.locator("iframe")).toHaveAttribute("sandbox", "allow-scripts");
   await expect(ui.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(ui.getByRole("row").filter({ hasText: "Aster Works" })).toBeVisible();
   for (const name of ["Search customers", "Customer fields"]) {
@@ -138,8 +141,12 @@ test("embedded customer controls call the real tools and refresh through a sandb
   const email = `mcp-${testInfo.project.name}@example.test`;
   const name = `Canary MCP ${testInfo.project.name}`;
   await ui.getByLabel("Name", { exact: true }).fill(name);
+  const save = ui.getByRole("button", { name: "Save customer" });
+  await save.click();
+  await expect(ui.getByLabel("Email", { exact: true })).toBeFocused();
+  expect(await paramsFor("tools/call")).not.toContainEqual(expect.objectContaining({ name: "save_demo_customer" }));
   await ui.getByLabel("Email", { exact: true }).fill("ops@aster.example");
-  await ui.getByRole("button", { name: "Save customer" }).click();
+  await save.click();
   await expect(ui.getByRole("alert")).toContainText("A customer already uses that email.");
   await ui.getByLabel("Email", { exact: true }).fill(email);
   await ui.getByRole("button", { name: "Save customer" }).click();
@@ -147,7 +154,10 @@ test("embedded customer controls call the real tools and refresh through a sandb
   await expect(ui.getByRole("row").filter({ hasText: name })).toBeVisible();
   const search = ui.getByRole("searchbox", { name: "Name or email" });
   await search.fill(email);
-  await ui.getByRole("button", { name: "Search" }).click();
+  await search.press("Enter");
+  await expect.poll(() => paramsFor("tools/call")).toContainEqual(expect.objectContaining({
+    name: "list_demo_customers", arguments: expect.objectContaining({ query: email })
+  }));
   await ui.getByRole("button", { name: `Edit ${name}` }).click();
   await ui.getByLabel("Name", { exact: true }).fill(`${name} updated`);
   await ui.getByRole("button", { name: "Save customer" }).click();
@@ -264,6 +274,25 @@ test("a host without optional capabilities gets explanations and disabled contro
   expect(browserErrors).toEqual([]);
 });
 
+test("a missing bridge leaves iframe actions disabled and the direct MCP tool usable", async ({ page, request }) => {
+  const { ui, browserErrors, paramsFor } = await mountDashboard(page, request, null);
+  await expect(ui.getByRole("heading", { name: "Synthetic business dashboard" })).toBeVisible();
+  await expect.poll(() => paramsFor("ui/initialize")).toHaveLength(1);
+  await page.clock.fastForward("05:00");
+  await expect(ui.getByRole("status")).toHaveText("The MCP host connection could not be established.");
+  for (const name of ["Search", "Save customer", "Send message", "Switch display mode"]) {
+    await expect(ui.getByRole("button", { name, exact: true })).toBeDisabled();
+  }
+  expect(await paramsFor("tools/call")).toEqual([]);
+
+  const direct = await rpc(request, {
+    id: 4, method: "tools/call", params: { name: "list_demo_customers", arguments: { query: "Aster Works" } }
+  });
+  expect(direct.result?.isError).toBeFalsy();
+  expect(direct.result?.structuredContent).toMatchObject({ Items: [{ Name: "Aster Works" }] });
+  expect(browserErrors).toEqual([]);
+});
+
 test("host refreshes preserve dirty edits when a customer changes or leaves the results", async ({ page, request }, testInfo) => {
   const { ui, browserErrors, paramsFor, notify } = await mountDashboard(page, request);
   const project = testInfo.project.name;
@@ -324,7 +353,7 @@ test("embedded gallery includes the calendar, Markdown, and image without linked
   const html = (resource.result?.contents as { text: string }[] | undefined)?.[0].text;
   expect(html).toContain("data:image/jpeg;base64,");
   expect(html).not.toMatch(/<(?:link|script)\b[^>]*(?:src|href)=/);
-  await page.setContent("<iframe title='MCP gallery' sandbox='allow-scripts allow-forms' style='width:100%;height:85vh'></iframe>");
+  await page.setContent("<iframe title='MCP gallery' sandbox='allow-scripts' style='width:100%;height:85vh'></iframe>");
   await page.locator("iframe").evaluate((frame: HTMLIFrameElement, resourceHtml) => { frame.srcdoc = resourceHtml!; }, html);
   const ui = page.frameLocator("iframe");
   await expect(ui.getByRole("heading", { name: "Release notes" })).toBeVisible();
