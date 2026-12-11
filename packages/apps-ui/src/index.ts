@@ -396,13 +396,19 @@ class AppsComboboxElement extends HTMLElement {
   }
   private onInput = (): void => {
     const query = this.input?.value.trim().toLocaleLowerCase() ?? "";
-    for (const option of this.listbox?.querySelectorAll<HTMLElement>('[role="option"]') ?? []) option.hidden = query.length > 0 && !(option.textContent ?? "").toLocaleLowerCase().includes(query);
+    if (!this.input) return;
+    delete this.input.dataset.value;
+    this.input.removeAttribute("aria-activedescendant");
+    for (const option of this.listbox?.querySelectorAll<HTMLElement>('[role="option"]') ?? []) {
+      option.setAttribute("aria-selected", "false");
+      option.hidden = query.length > 0 && !(option.textContent ?? "").toLocaleLowerCase().includes(query);
+    }
     this.activeIndex = -1;
     this.open();
   };
   private onKeyDown = (event: KeyboardEvent): void => {
     if (event.key === "Escape") { this.close(); return; }
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); this.open(); this.activate(this.activeIndex + (event.key === "ArrowDown" ? 1 : -1)); return; }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); this.open(); this.activate(event.key === "ArrowDown" ? this.activeIndex + 1 : this.activeIndex < 0 ? -1 : this.activeIndex - 1); return; }
     if (event.key === "Enter" && this.activeIndex >= 0) { event.preventDefault(); const option = this.options()[this.activeIndex]; if (option) this.select(option); }
   };
   private onClick = (event: Event): void => { const option = (event.target as Element).closest<HTMLElement>('[role="option"]'); if (option && this.contains(option)) this.select(option); };

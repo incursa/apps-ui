@@ -180,4 +180,34 @@ describe("apps ui custom elements", () => {
       expect(detail.hidden).toBe(id === "db");
     }
   });
+  it("separates editable queries, active options and committed choices", async () => {
+    document.body.innerHTML = `<apps-combobox><input><div role="listbox">
+      <div role="option" id="a">Alpha</div><div role="option" id="b">Beta</div>
+      <div role="option" id="c" data-value="3">Gamma</div></div></apps-combobox>`;
+    await Promise.resolve();
+    const input = document.querySelector("input")!;
+    const key = (key: string) => input.dispatchEvent(new KeyboardEvent("keydown", { key }));
+    const edit = (text: string) => { input.value = text; input.dispatchEvent(new Event("input")); };
+    const changes: unknown[] = [];
+    document.querySelector("apps-combobox")!.addEventListener("apps-combobox-change", e => changes.push(e.detail));
+    key("ArrowUp");
+    expect(input.getAttribute("aria-activedescendant")).toBe("c");
+    expect(input.dataset.value).toBeUndefined();
+    key("Enter");
+    expect(input.dataset.value).toBe("3");
+    edit("a");
+    expect(input.dataset.value).toBeUndefined();
+    expect(document.querySelector('[aria-selected="true"]')).toBeNull();
+    key("ArrowDown");
+    expect(input.getAttribute("aria-activedescendant")).toBe("a");
+    edit("none");
+    key("ArrowUp");
+    expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+    key("Enter");
+    key("Escape");
+    edit("bet");
+    key("ArrowUp");
+    key("Enter");
+    expect(changes).toEqual([{ value: "3", label: "Gamma" }, { value: "Beta", label: "Beta" }]);
+  });
 });

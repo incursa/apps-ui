@@ -315,3 +315,30 @@ test("menu and tooltip relationships survive trigger edits", async ({ page }) =>
   await page.locator("#tip").evaluate(tip => tip.remove());
   await expect(trigger).toHaveAttribute("aria-describedby", "hint");
 });
+
+test("editing a combobox clears stale selection and active descendants", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("body").evaluate(body => {
+    body.innerHTML = `<apps-combobox><input><div role="listbox">
+      <div role="option" id="a">Alpha</div><div role="option" id="b">Beta</div>
+      <div role="option" id="c">Gamma</div></div></apps-combobox>`;
+    body.addEventListener("apps-combobox-change", e => body.dataset.values = (body.dataset.values ?? "") + e.detail.value);
+  });
+  const input = page.getByRole("combobox");
+  await input.press("ArrowUp");
+  await expect(input).toHaveAttribute("aria-activedescendant", "c");
+  await input.press("Enter");
+  await expect(input).toHaveValue("Gamma");
+  await input.fill("beta");
+  await expect(input).not.toHaveAttribute("data-value");
+  await expect(page.locator('[aria-selected=true]')).toHaveCount(0);
+  await input.press("ArrowDown");
+  await input.fill("nothing");
+  await expect(input).not.toHaveAttribute("aria-activedescendant");
+  await input.press("Escape");
+  await expect(input).toHaveAttribute("aria-expanded", "false");
+  await input.fill("be");
+  await input.press("ArrowDown");
+  await input.press("Enter");
+  await expect(page.locator("body")).toHaveAttribute("data-values", "GammaBeta");
+});
