@@ -107,25 +107,38 @@ jobs:
             exit 1
           fi
 
-      - name: Create immutable release manifest
+      - name: Check candidate against nuget.org
+        shell: bash
+        run: |
+          mode=warn
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            mode=check
+          fi
+          bash scripts/verify-published-package.sh "$mode" \
+            "artifacts/packages/$PACKAGE_ID.$PACKAGE_VERSION.nupkg" "$PACKAGE_ID" "$PACKAGE_VERSION"
+
+      - name: Build clean NuGet consumers and create the release manifest
         shell: bash
         run: |
           file="$PACKAGE_ID.$PACKAGE_VERSION.nupkg"
-          checksum="$(sha256sum "artifacts/packages/$file" | cut -d ' ' -f 1)"
+          provenance="$(npm run --silent verify:nuget-package -- "artifacts/packages/$file")"
           jq -n \
             --arg repo "$GITHUB_REPOSITORY" --arg commit "$GITHUB_SHA" \
             --arg created "$(date -u +%FT%TZ)" \
             --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            --arg id "$PACKAGE_ID" --arg version "$PACKAGE_VERSION" --arg file "$file" --arg sha "$checksum" \
+            --arg file "$file" --argjson package "$provenance" \
             '{
-              schemaVersion: 1,
+              schemaVersion: 2,
               artifactKind: "nuget-packages",
               sourceRepository: $repo,
               sourceCommitSha: $commit,
-              releaseVersion: $version,
+              releaseVersion: $package.packageVersion,
               createdAt: $created,
-              artifacts: [{ file: $file, sha256: $sha, metadata: { packageId: $id, packageVersion: $version } }],
+              feed: $package.feed,
+              artifacts: [{ file: $file, sha256: $package.sha256, metadata: { packageId: $package.packageId, packageVersion: $package.packageVersion } }],
               artifactMetadata: {},
+              dependencyGroups: $package.dependencyGroups,
+              resolvedDependencyGraph: $package.resolvedDependencyGraph,
               evidence: [{ kind: "github-actions", reference: $run }]
             }' > artifacts/packages/release-manifest.json
 
@@ -142,7 +155,6 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: validate
     runs-on: ubuntu-latest
-    # The nuget.org trusted-publishing policy and protected GitHub environment must exist before first use.
     environment: public-nuget-publish
     permissions:
       actions: read
@@ -151,6 +163,10 @@ jobs:
     env:
       PACKAGE_VERSION: ${{ needs.validate.outputs.package_version }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
       - name: Download immutable package
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -171,11 +187,20 @@ jobs:
           checksum="$(sha256sum "release/$file" | cut -d ' ' -f 1)"
           jq -e --arg repo "$GITHUB_REPOSITORY" --arg commit "$GITHUB_SHA" \
             --arg id "$PACKAGE_ID" --arg version "$PACKAGE_VERSION" --arg file "$file" --arg sha "$checksum" \
-            '.schemaVersion == 1 and .artifactKind == "nuget-packages" and
+            'def nonempty: type == "string" and length > 0;
+             def has_frameworks: type == "object" and keys == ["net10.0", "net8.0"];
+             def content_hash: type == "string" and test("^[A-Za-z0-9+/]{86}==$");
+             .schemaVersion == 2 and .artifactKind == "nuget-packages" and
              .sourceRepository == $repo and .sourceCommitSha == $commit and .releaseVersion == $version and
-             .artifacts == [{ file: $file, sha256: $sha, metadata: { packageId: $id, packageVersion: $version } }]' \
+             .feed == "https://api.nuget.org/v3/index.json" and
+             .artifacts == [{ file: $file, sha256: $sha, metadata: { packageId: $id, packageVersion: $version } }] and
+             (.dependencyGroups | has_frameworks and all(.[]; type == "array" and
+               all(.[]; (.id | nonempty) and (.version | nonempty)))) and
+             (.resolvedDependencyGraph | has_frameworks and all(.[]; type == "object" and
+               (.[$id] | .type == "Direct" and .resolved == $version) and
+               all(.[]; (.resolved | nonempty) and (.contentHash | content_hash))))' \
             release/release-manifest.json >/dev/null || {
-              echo "Release manifest does not match the source, package allowlist, or SHA-256." >&2
+              echo "Release manifest has invalid source, package identity, SHA-256, feed, or dependency evidence." >&2
               exit 1
             }
 
@@ -188,64 +213,7 @@ jobs:
       - name: Check whether the package is already published
         id: check_published
         shell: bash
-        run: |
-          # Both checks compare the same package contents after NuGet repository signing.
-          cat > "$RUNNER_TEMP/verify-published-package" <<'BASH'
-          set -euo pipefail
-          mode="$1"
-          temp_dir="$(mktemp -d)"
-          trap 'rm -rf "$temp_dir"' EXIT
-          id_lower="${PACKAGE_ID,,}"
-          url="https://api.nuget.org/v3-flatcontainer/$id_lower/$PACKAGE_VERSION/$id_lower.$PACKAGE_VERSION.nupkg"
-          expected="release/$PACKAGE_ID.$PACKAGE_VERSION.nupkg"
-          actual="$temp_dir/published.nupkg"
-
-          payload_hashes() {
-            local package="$1" directory="$2"
-            unzip -qq "$package" -d "$directory"
-            # Signing adds a signature and relationship. Packing can rename the generated core-properties part.
-            rm -f "$directory/.signature.p7s" "$directory/_rels/.rels"
-            rm -rf "$directory/package/services/metadata/core-properties"
-            (cd "$directory" && find . -type f -print0 | sort -z | xargs -0 sha256sum)
-          }
-
-          for attempt in {1..60}; do
-            status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --retry 3 \
-              --output "$actual" --write-out '%{http_code}' "$url")"
-            case "$status" in
-              200)
-                dotnet nuget verify "$actual" --all
-                payload_hashes "$expected" "$temp_dir/expected" > "$temp_dir/expected.sha256"
-                payload_hashes "$actual" "$temp_dir/actual" > "$temp_dir/actual.sha256"
-                if ! diff -u "$temp_dir/expected.sha256" "$temp_dir/actual.sha256"; then
-                  echo "$PACKAGE_ID $PACKAGE_VERSION exists on nuget.org with a different payload." >&2
-                  exit 1
-                fi
-                echo "Verified signature and matching payload for $PACKAGE_ID $PACKAGE_VERSION on nuget.org."
-                if [[ "$mode" == check ]]; then
-                  echo "publish=false" >> "$GITHUB_OUTPUT"
-                fi
-                exit 0
-                ;;
-              404)
-                if [[ "$mode" == check ]]; then
-                  echo "publish=true" >> "$GITHUB_OUTPUT"
-                  exit 0
-                fi
-                ;;
-              *)
-                echo "Could not inspect $PACKAGE_ID $PACKAGE_VERSION on nuget.org (HTTP $status)." >&2
-                exit 1
-                ;;
-            esac
-            if [[ "$attempt" != 60 ]]; then
-              sleep 10
-            fi
-          done
-          echo "$PACKAGE_ID $PACKAGE_VERSION is not visible on nuget.org." >&2
-          exit 1
-          BASH
-          bash "$RUNNER_TEMP/verify-published-package" check
+        run: bash scripts/verify-published-package.sh check "release/$PACKAGE_ID.$PACKAGE_VERSION.nupkg" "$PACKAGE_ID" "$PACKAGE_VERSION"
 
       - name: Request short-lived nuget.org API key
         if: steps.check_published.outputs.publish == 'true'
@@ -266,7 +234,7 @@ jobs:
       - name: Verify signature and payload on nuget.org
         if: steps.check_published.outputs.publish == 'true'
         shell: bash
-        run: bash "$RUNNER_TEMP/verify-published-package" wait
+        run: bash scripts/verify-published-package.sh wait "release/$PACKAGE_ID.$PACKAGE_VERSION.nupkg" "$PACKAGE_ID" "$PACKAGE_VERSION"
 
   tag_release:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
