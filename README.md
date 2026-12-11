@@ -15,13 +15,13 @@ The browser package has no React dependency. Semantic HTML is the public surface
 
 ## Installation
 
-After the first release, install the Razor Class Library from nuget.org.
+Install the published Razor Class Library from nuget.org. See [release identity and provenance](docs/publication-readiness.md#release-identity-and-provenance).
 
 ```sh
 dotnet add package Incursa.Apps.UI.AspNetCore
 ```
 
-Until then, build and pack from source and restore the NuGet package from a local folder. The `@incursa/apps-ui` workspace stays marked `"private": true`. Use the tarball created by `npm pack` or the Razor library's static web assets. [Package consumption guide](docs/package-consumption.md)
+For unreleased changes, build and pack from source and restore the NuGet package from a local folder. The `@incursa/apps-ui` workspace stays marked `"private": true`. Use the tarball created by `npm pack` or the Razor library's static web assets. [Package consumption guide](docs/package-consumption.md)
 
 ## Quick start
 

@@ -39,7 +39,16 @@ Consumers install released versions of `Incursa.Apps.UI.AspNetCore` from nuget.o
 ## Release workflow
 
 - **Build and publish public packages** validates pull requests and pushes to `main`. Publishing to nuget.org and tagging require a manual dispatch from `main`. The `public-nuget-publish` environment requires a reviewer. Nuget.org trusted publishing exchanges a GitHub OIDC token for a short-lived API key and uses no stored publishing key. [Release workflow](../.github/workflows/nuget-release.yml) · [NuGet trusted publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)
-- The owner reviewed the earlier release run log and accepted its disclosure of non-secret variables for the retired internal NuGet source.
+
+## Release identity and provenance
+
+Nuget.org is the only supported feed and the authoritative source for `Incursa.Apps.UI.AspNetCore`. A package ID and version identify exactly one immutable payload. Never reuse a published version for a different payload on any feed, or replace or delete a published version to resolve a collision.
+
+The authoritative `0.1.0` is the nuget.org package built from commit `286f88768b7c386433015fed106122197a2b3277` and tagged `v0.1.0`. Before the repository went public, a different `0.1.0` was published to a now-retired private feed. The next public release must use a version greater than `0.1.0`. If you ever configured the retired feed, remove cached copies of this package from the NuGet global packages folder, clear the HTTP cache with `dotnet nuget locals http-cache --clear`, and regenerate any lock files that recorded the earlier package. Map the exact package ID exclusively to nuget.org in your `NuGet.Config` and move to the next public release when available. [NuGet package source mapping](https://learn.microsoft.com/en-us/nuget/consume-packages/package-source-mapping)
+
+To verify a release artifact, check `sourceRepository`, `sourceCommitSha`, `releaseVersion`, `feed`, and the package ID and version in `release-manifest.json`. Compute the original `.nupkg` SHA-256 and match it with `artifacts[].sha256`. Manifest schema version 2 also records `dependencyGroups` from the nuspec and `resolvedDependencyGraph` with versions, dependency edges, and content hashes from clean restores for `net8.0` and `net10.0`. To generate this dependency evidence for a local candidate, run `npm run --silent verify:nuget-package -- /path/to/candidate.nupkg` with .NET 10 and `unzip` available. Use the filename produced by `dotnet pack`.
+
+The nuget.org repository signature changes the archive SHA-256. Run `dotnet nuget verify <downloaded.nupkg> --all` to verify the downloaded signature. Use `bash scripts/verify-published-package.sh check <original.nupkg> Incursa.Apps.UI.AspNetCore <version>` to verify the signature and compare the published package entries with the workflow artifact. The comparison excludes the repository signature and generated package relationship and core-properties parts. A manual release dispatch fails validation if the published payload differs. Pull requests and pushes to `main` receive a warning to bump the version before releasing.
 
 ## Repository policy
 
@@ -57,8 +66,6 @@ Git history records existing work as general-purpose library maintenance. Record
 
 ## Owner-only release steps
 
-1. Change repository visibility after reviewing the scope of public content.
-2. Enable private vulnerability reporting under Security settings.
-3. Before the first release, create the `public-nuget-publish` GitHub environment with a required reviewer. Configure the nuget.org trusted publishing policy for `incursa/apps-ui`, `.github/workflows/nuget-release.yml`, and `public-nuget-publish`. Reserve the `Incursa.Apps.UI.AspNetCore` package ID through nuget.org's ID prefix reservation process. [NuGet ID prefix reservation](https://learn.microsoft.com/en-us/nuget/nuget-org/id-prefix-reservation)
-4. Dispatch **Build and publish public packages** from `main` with the stable version to release and have the required reviewer approve publication.
-5. Keep `"private": true` in the `@incursa/apps-ui` workspace.
+1. Confirm the `public-nuget-publish` environment still requires a reviewer and the nuget.org trusted publishing policy targets `incursa/apps-ui`, `.github/workflows/nuget-release.yml`, and that environment.
+2. Choose an unused stable version greater than the latest public version and dispatch **Build and publish public packages** from `main`.
+3. Review the validated package and its manifest before approving publication in the protected environment. The workflow verifies the public signature and payload before tagging the source.

@@ -2,7 +2,7 @@
 
 ## Install from nuget.org
 
-Install the Razor Class Library from nuget.org once the owner dispatches the release workflow and the first release is published. No version has been published yet. Until then, use the local build below.
+Install the Razor Class Library from nuget.org, the authoritative feed for public releases. [Release identity and provenance](publication-readiness.md#release-identity-and-provenance)
 
 ```sh
 dotnet add package Incursa.Apps.UI.AspNetCore

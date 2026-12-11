@@ -1,0 +1,48 @@
+/*
+ * Copyright (c) Incursa
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { expect, test } from "vitest";
+import { readNuspec } from "./collect-nuget-evidence.mjs";
+
+const nuspec = `<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>Incursa.Apps.UI.AspNetCore</id>
+    <version>0.1.1-local.1</version>
+    <dependencies>
+      <group targetFramework="net8.0">
+        <dependency id="System.Text.Json" version="[10.0.16, 11.0.0)" exclude="Build,Analyzers" />
+      </group>
+      <group targetFramework="net10.0" />
+    </dependencies>
+    <frameworkReferences><group targetFramework="net10.0" /></frameworkReferences>
+  </metadata>
+</package>`;
+
+test("captures nuspec dependency groups and preserves version ranges and asset exclusions", async () => {
+  expect(await readNuspec(nuspec)).toEqual({
+    packageId: "Incursa.Apps.UI.AspNetCore",
+    packageVersion: "0.1.1-local.1",
+    dependencyGroups: {
+      "net8.0": [{ id: "System.Text.Json", version: "[10.0.16, 11.0.0)", exclude: "Build,Analyzers" }],
+      "net10.0": [],
+    },
+  });
+});
+
+test("rejects a missing dependency group even when the same framework has a framework reference", async () => {
+  await expect(readNuspec(nuspec.replace('<group targetFramework="net10.0" />', ""))).rejects.toThrow("dependency groups");
+});
