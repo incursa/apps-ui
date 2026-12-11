@@ -14,69 +14,79 @@
  * limitations under the License.
  */
 
+import { createHash } from "node:crypto";
 import { collectEvidence } from "./collect-nuget-evidence.mjs";
-import { mkdir, readFile, rm, writeFile, readdir } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile, readdir } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { buildSync } from "esbuild";
 
 const root = resolve(import.meta.dirname, "..");
-const temp = resolve(root, ".tmp", "package-consumers");
-const artifacts = resolve(temp, "packed");
+const scratch = resolve(root, ".tmp");
 const run = (file, args, cwd = root) => {
   const result = spawnSync(file, args, { cwd, encoding: "utf8", stdio: "pipe" });
   if (result.status !== 0) throw new Error(`${file} ${args.join(" ")} failed\n${result.error ?? ""}\n${result.stdout ?? ""}\n${result.stderr ?? ""}`);
-  return result.stdout;
 };
 const runNpm = (args, cwd = root) => process.platform === "win32"
   ? run(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", "npm.cmd", ...args], cwd)
   : run("npm", args, cwd);
 
-await rm(temp, { recursive: true, force: true });
-await mkdir(temp, { recursive: true });
-await mkdir(artifacts, { recursive: true });
-
-const [packed] = JSON.parse(runNpm(["pack", "-w", "@incursa/apps-ui", "--json", "--pack-destination", artifacts]));
-const tarball = resolve(artifacts, packed.filename);
-const npmConsumer = resolve(temp, "npm");
-await mkdir(npmConsumer, { recursive: true });
-await writeFile(resolve(npmConsumer, "package.json"), JSON.stringify({ name: "apps-ui-consumer", private: true, type: "module" }));
-await writeFile(resolve(npmConsumer, "index.ts"), `
-import { registerAppsUi } from "@incursa/apps-ui";
-import { renderAppsMarkdown } from "@incursa/apps-ui/markdown";
-import { setAppsTheme } from "@incursa/apps-ui/theme";
-import "@incursa/apps-ui/css";
-registerAppsUi();
-renderAppsMarkdown("# Example");
-setAppsTheme("light");
-document.createElement("apps-tabs").addEventListener("apps-tab-change", event => event.detail.id.toUpperCase());
-document.addEventListener("apps-combobox-change", event => {
-  event.detail.label.toUpperCase();
-  // @ts-expect-error Combobox events do not carry a sort direction.
-  event.detail.direction;
-});
-document.addEventListener("apps-toast", event => event.detail.message.toUpperCase());
-`);
-runNpm(["install", tarball, "--ignore-scripts", "--no-audit", "--package-lock=true"], npmConsumer);
-const lock = JSON.parse(await readFile(resolve(npmConsumer, "package-lock.json"), "utf8"));
-const installed = lock.packages["node_modules/@incursa/apps-ui"];
-if (!packed.integrity || installed?.integrity !== packed.integrity || installed.version !== packed.version) {
-  throw new Error("Installed npm package does not match the packed tarball.");
+await mkdir(scratch, { recursive: true });
+const temp = await mkdtemp(resolve(scratch, "package-consumers-"));
+try {
+  await verifyPackages(temp);
+} finally {
+  await rm(temp, { recursive: true, force: true });
 }
-console.log(tarball, installed.version, installed.integrity);
-run(process.execPath, [resolve(root, "node_modules/typescript/bin/tsc"), "--noEmit", "--strict",
-  "--target", "ES2022", "--module", "ESNext", "--moduleResolution", "bundler", "index.ts"], npmConsumer);
-buildSync({
-  absWorkingDir: npmConsumer,
-  entryPoints: ["index.ts"],
-  bundle: true,
-  platform: "browser",
-  outfile: "out.js"
-});
 
-run("dotnet", ["pack", resolve(root, "src", "Incursa.Apps.UI.AspNetCore", "Incursa.Apps.UI.AspNetCore.csproj"), "-c", "Release", "-o", artifacts]);
-const packages = (await readdir(artifacts)).filter(file => file.endsWith(".nupkg"));
-if (packages.length !== 1) throw new Error("Expected one freshly packed NuGet archive.");
-const candidate = resolve(artifacts, packages[0]);
-const evidence = await collectEvidence(candidate, ["net10.0"]);
-console.log(candidate, evidence.packageVersion, evidence.sha256);
+async function verifyPackages(temp) {
+  const artifacts = resolve(temp, "packed");
+  await mkdir(artifacts, { recursive: true });
+
+  runNpm(["pack", "-w", "@incursa/apps-ui", "--pack-destination", artifacts]);
+  const { version } = JSON.parse(await readFile(resolve(root, "packages/apps-ui/package.json"), "utf8"));
+  const tarball = resolve(artifacts, `incursa-apps-ui-${version}.tgz`);
+  const integrity = "sha512-" + createHash("sha512").update(await readFile(tarball)).digest("base64");
+  const npmConsumer = resolve(temp, "npm");
+  await mkdir(npmConsumer, { recursive: true });
+  await writeFile(resolve(npmConsumer, "package.json"), JSON.stringify({ name: "apps-ui-consumer", private: true, type: "module" }));
+  await writeFile(resolve(npmConsumer, "index.ts"), `
+  import { registerAppsUi } from "@incursa/apps-ui";
+  import { renderAppsMarkdown } from "@incursa/apps-ui/markdown";
+  import { setAppsTheme } from "@incursa/apps-ui/theme";
+  import "@incursa/apps-ui/css";
+  registerAppsUi();
+  renderAppsMarkdown("# Example");
+  setAppsTheme("light");
+  document.createElement("apps-tabs").addEventListener("apps-tab-change", event => event.detail.id.toUpperCase());
+  document.addEventListener("apps-combobox-change", event => {
+    event.detail.label.toUpperCase();
+    // @ts-expect-error Combobox events do not carry a sort direction.
+    event.detail.direction;
+  });
+  document.addEventListener("apps-toast", event => event.detail.message.toUpperCase());
+  `);
+  runNpm(["install", tarball, "--ignore-scripts", "--no-audit", "--package-lock=true"], npmConsumer);
+  const lock = JSON.parse(await readFile(resolve(npmConsumer, "package-lock.json"), "utf8"));
+  const installed = lock.packages["node_modules/@incursa/apps-ui"];
+  if (installed?.integrity !== integrity || installed.version !== version) {
+    throw new Error("Installed npm package does not match the packed tarball.");
+  }
+  console.log(tarball, installed.version, installed.integrity);
+  run(process.execPath, [resolve(root, "node_modules/typescript/bin/tsc"), "--noEmit", "--strict",
+    "--target", "ES2022", "--module", "ESNext", "--moduleResolution", "bundler", "index.ts"], npmConsumer);
+  buildSync({
+    absWorkingDir: npmConsumer,
+    entryPoints: ["index.ts"],
+    bundle: true,
+    platform: "browser",
+    outfile: "out.js"
+  });
+
+  run("dotnet", ["pack", resolve(root, "src", "Incursa.Apps.UI.AspNetCore", "Incursa.Apps.UI.AspNetCore.csproj"), "-c", "Release", "-o", artifacts]);
+  const packages = (await readdir(artifacts)).filter(file => file.endsWith(".nupkg"));
+  if (packages.length !== 1) throw new Error("Expected one freshly packed NuGet archive.");
+  const candidate = resolve(artifacts, packages[0]);
+  const evidence = await collectEvidence(candidate, ["net10.0"]);
+  console.log(candidate, evidence.packageVersion, evidence.sha256);
+}
