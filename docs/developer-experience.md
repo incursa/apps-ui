@@ -143,3 +143,5 @@ The native control in `apps-button` and `apps-icon-button` mirrors `aria-labelle
 Menus maintain the native trigger’s expanded state and controls across style changes. Tooltips add their IDs alongside author descriptions and remove their references on disconnect.
 
 Each `apps-tabs` manages only its own tabs and panels. Nested changes bubble with the originating tab set as `event.target`.
+
+`apps-alert` defaults to `status` and uses `alert` for danger. Setting `role` overrides this behavior until removed. Badge tone never assigns a live role.

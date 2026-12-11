@@ -95,18 +95,27 @@ class AppsButtonElement extends HTMLElement {
 class AppsIconButtonElement extends AppsButtonElement {}
 
 class AppsToneElement extends HTMLElement {
-  static observedAttributes = ["tone"];
+  static observedAttributes = ["tone", "role"];
+  private automatic = !this.hasAttribute("role");
+  private updatingRole = false;
   protected componentClass = "";
   protected defaultRole?: string;
 
   connectedCallback(): void { this.sync(); }
-  attributeChangedCallback(): void { this.sync(); }
+  attributeChangedCallback(name: string): void {
+    if (this.updatingRole) return;
+    if (name === "role") this.automatic = !this.hasAttribute("role");
+    this.sync();
+  }
 
   protected sync(): void {
     if (this.componentClass) this.classList.add(this.componentClass);
     const tone = this.getAttribute("tone");
     if (tone) this.dataset.tone = tone; else delete this.dataset.tone;
-    if (!this.hasAttribute("role") && (this.defaultRole || tone === "danger")) this.setAttribute("role", tone === "danger" ? "alert" : this.defaultRole!);
+    if (!this.defaultRole || !this.automatic) return;
+    this.updatingRole = true;
+    this.setAttribute("role", tone === "danger" ? "alert" : this.defaultRole);
+    this.updatingRole = false;
   }
 }
 

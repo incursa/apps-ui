@@ -135,4 +135,21 @@ describe("apps ui custom elements", () => {
     expect(get("pb").hidden).toBe(true);
     expect(origins).toEqual(["inner", "inner", "inner", "inner", "outer", "outer"]);
   });
+  it("updates automatic alert roles and leaves badges and explicit roles alone", () => {
+    document.body.innerHTML = '<apps-alert tone="info"></apps-alert><apps-badge tone="danger"></apps-badge>';
+    const alert = document.querySelector("apps-alert")!;
+    expect(alert.getAttribute("role")).toBe("status");
+    alert.setAttribute("tone", "danger");
+    expect(alert.getAttribute("role")).toBe("alert");
+    alert.removeAttribute("tone");
+    expect(alert.getAttribute("role")).toBe("status");
+    alert.setAttribute("role", "status");
+    alert.setAttribute("tone", "danger");
+    expect(alert.getAttribute("role")).toBe("status");
+    alert.removeAttribute("role");
+    expect(alert.getAttribute("role")).toBe("alert");
+    alert.setAttribute("tone", "info");
+    expect(alert.getAttribute("role")).toBe("status");
+    expect(document.querySelector("apps-badge")!.hasAttribute("role")).toBe(false);
+  });
 });
