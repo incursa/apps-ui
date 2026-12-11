@@ -169,10 +169,40 @@ class AppsSortableTableElement extends HTMLElement {
   connectedCallback(): void { this.addEventListener("click", this.sort); }
   disconnectedCallback(): void { this.removeEventListener("click", this.sort); }
   private sort = (event: Event): void => {
-    const header = (event.target as Element).closest<HTMLElement>("[data-sort]"); const table = this.querySelector("table"); const body = table?.tBodies[0]; if (!header || !body) return;
-    const index = Array.from(header.parentElement!.children).indexOf(header); const direction = header.getAttribute("aria-sort") === "ascending" ? "descending" : "ascending";
-    for (const other of table!.querySelectorAll<HTMLElement>("[aria-sort]")) other.removeAttribute("aria-sort"); header.setAttribute("aria-sort", direction);
-    const rows = Array.from(body.querySelectorAll("tr")); const numeric = header.dataset.type === "number"; rows.sort((a,b) => { const av=a.querySelectorAll("th,td")[index]?.textContent?.trim() ?? ""; const bv=b.querySelectorAll("th,td")[index]?.textContent?.trim() ?? ""; const result=numeric ? Number(av)-Number(bv) : av.localeCompare(bv, undefined, {numeric:true,sensitivity:"base"}); return direction === "ascending" ? result : -result; }); body.append(...rows);
+    const header = (event.target as Element).closest<HTMLElement>("[data-sort]");
+    const table = this.querySelector("table");
+    const body = table?.tBodies[0];
+    if (!header || !table || !body || header.closest("table") !== table) return;
+    const index = Array.from(header.parentElement!.children).indexOf(header);
+    const direction = header.getAttribute("aria-sort") === "ascending" ? "descending" : "ascending";
+    for (const other of table.querySelectorAll("[aria-sort]")) {
+      if (other.closest("table") === table) other.removeAttribute("aria-sort");
+    }
+    header.setAttribute("aria-sort", direction);
+
+    const rows = Array.from(body.rows);
+    const byId = new Map(rows.filter(row => row.id).map(row => [row.id, row]));
+    const details = new Set<HTMLTableRowElement>();
+    const records = rows.map(row => {
+      const group = [row];
+      for (const trigger of row.querySelectorAll("[data-row-toggle][aria-controls]")) {
+        if (trigger.closest("tr") !== row) continue;
+        const detail = byId.get(trigger.getAttribute("aria-controls")!);
+        if (detail && detail !== row && !details.has(detail)) {
+          details.add(detail);
+          group.push(detail);
+        }
+      }
+      const cell = row.cells[index]?.cloneNode(true) as HTMLElement | undefined;
+      cell?.querySelectorAll("table").forEach(nested => nested.remove());
+      return { group, value: cell?.textContent?.trim() ?? "" };
+    }).filter(record => !details.has(record.group[0]));
+    records.sort((a, b) => {
+      const result = header.dataset.type === "number" ? Number(a.value) - Number(b.value)
+        : a.value.localeCompare(b.value, undefined, { numeric: true, sensitivity: "base" });
+      return direction === "ascending" ? result : -result;
+    });
+    for (const record of records) body.append(...record.group);
     this.dispatchEvent(new CustomEvent("apps-sort-change", { bubbles: true, detail: { key: header.dataset.sort, direction } }));
   };
 }

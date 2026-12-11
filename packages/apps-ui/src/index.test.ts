@@ -152,4 +152,32 @@ describe("apps ui custom elements", () => {
     expect(alert.getAttribute("role")).toBe("status");
     expect(document.querySelector("apps-badge")!.hasAttribute("role")).toBe(false);
   });
+  it("sorts whole records while nested tables sort independently", () => {
+    document.body.innerHTML = `<apps-sortable-table><apps-expandable-table><table id="records">
+      <thead><tr><th data-sort="name">Name</th></tr></thead><tbody>
+      <tr id="b"><td>B<button data-row-toggle aria-controls="db"></button></td></tr>
+      <tr id="db"><td><apps-sortable-table><table id="nested"><thead><tr><th data-sort="sub">Sub</th></tr></thead>
+      <tbody><tr><td>2</td></tr><tr><td>1</td></tr></tbody></table></apps-sortable-table></td></tr>
+      <tr id="a"><td>A<button data-row-toggle aria-controls="da"></button></td></tr>
+      <tr id="da" hidden><td>Detail</td></tr></tbody></table></apps-expandable-table></apps-sortable-table>`;
+    const rows = () => [...document.querySelectorAll("#records > tbody > tr")].map(row => row.id);
+    const header = document.querySelector<HTMLElement>("[data-sort=name]")!;
+    const changes: unknown[] = [];
+    header.closest("apps-sortable-table")!.addEventListener("apps-sort-change", e => changes.push(e.detail));
+    header.click();
+    expect(rows()).toEqual(["a", "da", "b", "db"]);
+    expect(changes).toEqual([{ key: "name", direction: "ascending" }]);
+    document.querySelector<HTMLElement>("[data-sort=sub]")!.click();
+    expect(rows()).toEqual(["a", "da", "b", "db"]);
+    header.click();
+    expect(rows()).toEqual(["b", "db", "a", "da"]);
+    expect(document.querySelector("#nested tbody")!.textContent).toBe("12");
+    expect(document.querySelector("[data-sort=sub]")!.getAttribute("aria-sort")).toBe("ascending");
+    for (const id of ["db", "da"]) {
+      const detail = document.getElementById(id)!;
+      expect(detail.hidden).toBe(id === "da");
+      document.querySelector<HTMLElement>('[aria-controls="' + id + '"]')!.click();
+      expect(detail.hidden).toBe(id === "db");
+    }
+  });
 });

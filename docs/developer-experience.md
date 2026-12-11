@@ -145,3 +145,5 @@ Menus maintain the native trigger’s expanded state and controls across style c
 Each `apps-tabs` manages only its own tabs and panels. Nested changes bubble with the originating tab set as `event.target`.
 
 `apps-alert` defaults to `status` and uses `alert` for danger. Setting `role` overrides this behavior until removed. Badge tone never assigns a live role.
+
+In sortable tables, link each record to its detail row with `data-row-toggle` and `aria-controls` in the same table body. Nested tables sort separately.
