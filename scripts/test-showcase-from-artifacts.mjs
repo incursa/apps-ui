@@ -14,12 +14,16 @@
  * limitations under the License.
  */
 
+import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
-import { cp, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
-import { basename, join, relative } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+
+import AdmZip from "adm-zip";
+import { readNuspec } from "./collect-nuget-evidence.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const artifacts = join(root, "artifacts");
@@ -37,6 +41,7 @@ const buildEnv = {
   DOTNET_CLI_TELEMETRY_OPTOUT: "1",
   DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: "true",
   DOTNET_NOLOGO: "1",
+  NUGET_FALLBACK_PACKAGES: "",
   NUGET_PACKAGES: join(temp, "packages"),
 };
 
@@ -59,6 +64,8 @@ async function prepareConsumer() {
   }
 
   await rm(temp, { recursive: true, force: true });
+  const source = join(temp, "source");
+  await mkdir(source, { recursive: true });
   await mkdir(artifacts, { recursive: true });
   const excluded = new Set(["bin", "obj", "node_modules", "Client"]);
   await cp(showcase, consumer, {
@@ -69,13 +76,14 @@ async function prepareConsumer() {
 <configuration>
   <packageSources>
     <clear />
-    <add key="local" value="${relative(consumer, artifacts)}" />
+    <add key="local" value="${relative(consumer, source)}" />
     <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
   <packageSourceMapping>
-    <packageSource key="local"><package pattern="Incursa.*" /></packageSource>
+    <packageSource key="local"><package pattern="${packageId}" /></packageSource>
     <packageSource key="nuget.org"><package pattern="*" /></packageSource>
   </packageSourceMapping>
+  <fallbackPackageFolders><clear /></fallbackPackageFolders>
 </configuration>
 `);
 
@@ -88,14 +96,17 @@ async function prepareConsumer() {
   const expectedName = `${packageId}.${Properties.PackageVersion.split("+")[0]}.nupkg`;
   const findArtifact = async () => (await readdir(artifacts, { withFileTypes: true }))
     .find(entry => entry.isFile() && entry.name === expectedName)?.name;
-  let artifact = await findArtifact();
-  if (!artifact) {
+  if (process.argv.length > 3) throw new Error("Expected at most one candidate path.");
+  const candidate = process.argv[2] ? resolve(process.argv[2]) : join(artifacts, expectedName);
+  if (!process.argv[2] && !(await findArtifact())) {
     dotnet(["restore", libraryProject, "--configfile", config, "-p:Configuration=Release"]);
     dotnet(["pack", libraryProject, "-c", "Release", "-o", artifacts, "--no-restore"]);
-    artifact = await findArtifact();
   }
-  if (!artifact) throw new Error(`Expected packed artifact at ${join(artifacts, expectedName)}`);
-  const packedVersion = artifact.slice(packageId.length + 1, -".nupkg".length);
+  const bytes = await readFile(candidate);
+  const { packageVersion: packedVersion } = await readNuspec(new AdmZip(bytes).readAsText(`${packageId}.nuspec`));
+  const artifact = `${packageId}.${packedVersion}.nupkg`;
+  if (basename(candidate) !== artifact) throw new Error("Candidate filename does not match its nuspec.");
+  await writeFile(join(source, artifact), bytes);
   const pinnedVersion = id => {
     const version = Items.PackageVersion.find(item => item.Identity === id)?.Version;
     if (!version) throw new Error(`Missing ${id} version in Directory.Packages.props`);
@@ -119,6 +130,9 @@ async function prepareConsumer() {
 `);
   const consumerProps = ["-p:Configuration=Release", "-p:ImportDirectoryBuildProps=false"];
   dotnet(["restore", consumerProject, "--configfile", config, ...consumerProps], consumer);
+  const restored = join(buildEnv.NUGET_PACKAGES, packageId.toLowerCase(), packedVersion.toLowerCase(), artifact.toLowerCase());
+  if (!bytes.equals(await readFile(restored))) throw new Error("Restored archive differs from the candidate.");
+  console.log(candidate, createHash("sha256").update(bytes).digest("hex"));
   dotnet(["publish", consumerProject, "-o", publish, "--no-restore", ...consumerProps], consumer);
   return artifact;
 }
@@ -210,9 +224,29 @@ async function smokeTest() {
       throw new Error("MCP tools/list did not include open_business_dashboard");
     }
     const { resources } = await rpc("resources/list", 3);
+    let requestId = 4;
     for (const uri of ["ui://incursa-apps-ui/dashboard", "ui://incursa-apps-ui/gallery"]) {
       if (!resources?.some(resource => resource.uri === uri)) {
         throw new Error(`MCP resources/list did not include ${uri}`);
+      }
+      const { contents } = await rpc("resources/read", requestId++, { uri });
+      const html = contents?.find(item => item.uri === uri)?.text;
+      const gallery = uri.endsWith("/gallery");
+      if (!html?.includes(gallery ? "Apps UI gallery" : "dashboard-message-unavailable")) {
+        throw new Error("Missing rendered view for " + uri);
+      }
+      const library = "/_content/" + packageId + "/apps-ui/";
+      const assets = [library + "apps-ui.css", library + "apps-ui.js", "/js/showcase.js"];
+      if (gallery) assets.push(library + "apps-markdown.js");
+      for (const path of assets) {
+        const asset = await request(baseUrl, path);
+        const css = path.endsWith(".css");
+        const open = css ? "<style>" : '<script type="module">';
+        const close = css ? "</style>" : "</script>";
+        const inline = css ? asset.body.replace(/<\/style/gi, "<\\/style") : asset.body.replace(/<\/script/gi, "<\\/script");
+        if (asset.status !== 200 || !inline.trim() || !html.includes(open + inline + close)) {
+          throw new Error("Missing inline asset " + path + " in " + uri);
+        }
       }
     }
   } catch (error) {

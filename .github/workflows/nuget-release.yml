@@ -107,6 +107,9 @@ jobs:
             exit 1
           fi
 
+      - name: Render packaged showcase resources
+        run: npm run test:showcase-artifacts -- "artifacts/packages/$PACKAGE_ID.$PACKAGE_VERSION.nupkg"
+
       - name: Check candidate against nuget.org
         shell: bash
         run: |
