@@ -33,6 +33,8 @@ export type AppsRowToggleDetail = { id: string; expanded: boolean };
 let componentId = 0;
 const nextId = (prefix: string): string => `${prefix}-${++componentId}`;
 
+const ensureButton = Symbol();
+
 class AppsButtonElement extends HTMLElement {
   static observedAttributes = ["class", "type", "disabled", "name", "value", "form", "formaction", "formmethod", "formenctype", "formtarget", "formnovalidate", "aria-labelledby", "variant", "tone", "size", "label", "aria-label", "aria-pressed", "aria-expanded", "aria-controls", "aria-haspopup", "aria-describedby", "title"];
   private control?: HTMLButtonElement;
@@ -40,10 +42,10 @@ class AppsButtonElement extends HTMLElement {
 
   connectedCallback(): void {
     this.classList.add("apps-component-host");
-    queueMicrotask(() => { if (this.isConnected) this.initialize(); });
+    queueMicrotask(() => { if (this.isConnected) this[ensureButton](); });
   }
 
-  private initialize(): void {
+  [ensureButton](): void {
     if (this.control) return;
     this.control = this.querySelector<HTMLButtonElement>(":scope > button[data-apps-control]") ?? undefined;
     if (!this.control) {
@@ -129,7 +131,8 @@ class AppsTabsElement extends HTMLElement {
     this.classList.add("apps-tabs");
     this.addEventListener("click", this.onClick);
     this.addEventListener("keydown", this.onKeyDown);
-    this.sync();
+    if (this.tabs().length) this.sync();
+    else queueMicrotask(() => { if (this.isConnected) this.sync(); });
   }
   disconnectedCallback(): void { this.removeEventListener("click", this.onClick); this.removeEventListener("keydown", this.onKeyDown); }
   private tabs = (): HTMLElement[] => [...this.querySelectorAll<HTMLElement>('[role="tab"]')].filter(tab => tab.closest("apps-tabs") === this);
@@ -180,7 +183,7 @@ class AppsSortableTableElement extends HTMLElement {
     }
     header.setAttribute("aria-sort", direction);
 
-    const rows = Array.from(body.rows);
+    const rows = Array.from(body.querySelectorAll<HTMLTableRowElement>(":scope > tr"));
     const byId = new Map(rows.filter(row => row.id).map(row => [row.id, row]));
     const details = new Set<HTMLTableRowElement>();
     const records = rows.map(row => {
@@ -193,7 +196,7 @@ class AppsSortableTableElement extends HTMLElement {
           group.push(detail);
         }
       }
-      const cell = row.cells[index]?.cloneNode(true) as HTMLElement | undefined;
+      const cell = row.querySelectorAll<HTMLElement>(":scope > td, :scope > th")[index]?.cloneNode(true) as HTMLElement | undefined;
       cell?.querySelectorAll("table").forEach(nested => nested.remove());
       return { group, value: cell?.textContent?.trim() ?? "" };
     }).filter(record => !details.has(record.group[0]));
@@ -207,9 +210,9 @@ class AppsSortableTableElement extends HTMLElement {
   };
 }
 
-// Triggers may be upgraded after their parent menu or a preceding tooltip.
-function afterButtonUpgrade(callback: () => void): void {
-  queueMicrotask(() => queueMicrotask(callback));
+function nativeTrigger(host?: HTMLElement): HTMLElement | undefined {
+  if (host instanceof AppsButtonElement) host[ensureButton]();
+  return host?.querySelector<HTMLElement>(":scope > button[data-apps-control]") ?? host;
 }
 
 class AppsTooltipElement extends HTMLElement {
@@ -222,10 +225,10 @@ class AppsTooltipElement extends HTMLElement {
     this.id ||= nextId("apps-tooltip");
     this.setAttribute("role", "tooltip");
     this.hidden = true;
-    afterButtonUpgrade(() => { if (this.isConnected) this.connectTarget(); });
+    queueMicrotask(() => { if (this.isConnected) this.connectTarget(); });
   }
   disconnectedCallback(): void { this.disconnectTarget(); }
-  attributeChangedCallback(): void { if (this.isConnected) this.connectTarget(); }
+  attributeChangedCallback(): void { queueMicrotask(() => { if (this.isConnected) this.connectTarget(); }); }
 
   show(): void {
     clearTimeout(this.showTimer);
@@ -245,7 +248,7 @@ class AppsTooltipElement extends HTMLElement {
     this.disconnectTarget();
     const id = this.getAttribute("for");
     const candidate = id ? document.getElementById(id) ?? undefined : undefined;
-    this.target = candidate?.querySelector<HTMLElement>(":scope > button[data-apps-control]") ?? candidate;
+    this.target = nativeTrigger(candidate);
     if (!this.target) return;
     const describedBy = new Set((this.target.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean));
     describedBy.add(this.id);
@@ -277,12 +280,12 @@ class AppsMenuElement extends HTMLElement {
   private menu?: HTMLElement;
   connectedCallback(): void {
     this.classList.add("apps-menu-host");
-    afterButtonUpgrade(() => { if (this.isConnected) this.initialize(); });
+    queueMicrotask(() => { if (this.isConnected) this.initialize(); });
   }
   private initialize(): void {
     if (this.trigger || this.menu) return;
     const triggerHost = this.querySelector<HTMLElement>("[data-apps-menu-trigger]") ?? undefined;
-    this.trigger = triggerHost?.querySelector<HTMLElement>(":scope > button[data-apps-control]") ?? triggerHost;
+    this.trigger = nativeTrigger(triggerHost);
     this.menu = this.querySelector<HTMLElement>('[role="menu"]') ?? undefined;
     if (!this.trigger || !this.menu) return;
     this.menu.id ||= nextId("apps-menu");

@@ -110,12 +110,13 @@ describe("apps ui custom elements", () => {
     expect(document.querySelector<HTMLTableRowElement>("#detail")!.hidden).toBe(false);
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
   });
-  it("keeps nested tab selection, focus and change origins independent", () => {
+  it("keeps nested tab selection, focus and change origins independent", async () => {
     document.body.innerHTML = `<apps-tabs id="outer"><button id="one" role="tab" aria-controls="first">One</button>
       <button id="two" role="tab" aria-controls="second">Two</button><section id="first" role="tabpanel">
       <apps-tabs id="inner"><button id="ia" role="tab" aria-controls="pa">A</button>
       <button id="ib" role="tab" aria-controls="pb">B</button><div role="tabpanel" id="pa"></div>
       <div role="tabpanel" id="pb"></div></apps-tabs></section><section id="second" role="tabpanel"></section></apps-tabs>`;
+    await Promise.resolve();
     const get = (id: string) => document.getElementById(id)!;
     const origins: string[] = [];
     get("outer").addEventListener("apps-tab-change", e => origins.push((e.target as HTMLElement).id));
