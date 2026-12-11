@@ -20,6 +20,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import AdmZip from "adm-zip";
 import { Window } from "happy-dom";
 
 const packageId = "Incursa.Apps.UI.AspNetCore";
@@ -109,14 +110,14 @@ internal static class Consumer
   return lock.dependencies[framework];
 }
 
-async function collectEvidence(candidate) {
+export async function collectEvidence(candidate, targets = frameworks) {
   const temp = await mkdtemp(join(tmpdir(), "apps-ui-nuget-"));
   try {
     const source = join(temp, "source");
     await mkdir(source);
     const staged = join(source, basename(candidate));
     await copyFile(candidate, staged);
-    const xml = execFileSync("unzip", ["-p", staged, `${packageId}.nuspec`], { encoding: "utf8" });
+    const xml = new AdmZip(staged).readAsText(`${packageId}.nuspec`);
     const nuspec = await readNuspec(xml);
     if (basename(staged) !== `${packageId}.${nuspec.packageVersion}.nupkg`) {
       throw new Error("Expected the packed filename to match the nuspec package ID and version.");
@@ -125,7 +126,7 @@ async function collectEvidence(candidate) {
     const config = join(temp, "NuGet.Config");
     await writeFile(config, nugetConfig);
     const resolvedDependencyGraph = {};
-    for (const framework of frameworks) {
+    for (const framework of targets) {
       resolvedDependencyGraph[framework] = await buildConsumer(temp, framework, config, nuspec.packageVersion, sha256);
     }
     return { ...nuspec, feed, sha256, resolvedDependencyGraph };
