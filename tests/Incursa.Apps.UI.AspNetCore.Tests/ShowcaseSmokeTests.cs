@@ -120,6 +120,34 @@ public sealed class ShowcaseSmokeTests : IClassFixture<WebApplicationFactory<Pro
         {
             home.ShouldContain(expected);
         }
+
+        if (!styles)
+        {
+            home.ShouldNotContain("apps-ui.css");
+        }
+
+        if (!script)
+        {
+            home.ShouldNotContain("apps-ui.js");
+        }
+    }
+
+    [Fact]
+    public async Task InlineAssetsIgnoreLinkedSwitches()
+    {
+        await using var configured = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.PostConfigure<AppsUiOptions>(options =>
+            {
+                options.IncludeStyles = false;
+                options.IncludeScript = false;
+                options.Version = "linked-only";
+            })));
+        using IServiceScope scope = configured.Services.CreateScope();
+        IRazorMcpAppRenderer renderer = scope.ServiceProvider.GetRequiredService<IRazorMcpAppRenderer>();
+        string html = await renderer.RenderAsync("/Views/Mcp/Gallery.cshtml", cancellationToken: TestContext.Current.CancellationToken);
+        html.ShouldContain("<style>");
+        html.ShouldContain("<script type=\"module\">");
+        html.ShouldNotContain("?v=linked-only");
     }
 
     [Fact]

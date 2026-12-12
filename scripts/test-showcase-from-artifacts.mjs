@@ -16,7 +16,7 @@
 
 import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
-import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { basename, join, relative, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -27,7 +27,9 @@ import { readNuspec } from "./collect-nuget-evidence.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const artifacts = join(root, "artifacts");
-const temp = join(root, ".tmp", "showcase-from-artifacts");
+const scratch = join(root, ".tmp");
+await mkdir(scratch, { recursive: true });
+const temp = await mkdtemp(join(scratch, "showcase-"));
 const consumer = join(temp, "consumer");
 const publish = join(temp, "publish");
 const packageId = "Incursa.Apps.UI.AspNetCore";
@@ -63,7 +65,6 @@ async function prepareConsumer() {
     throw new Error("Showcase wwwroot/js/showcase.js is missing. Run npm run build first.");
   }
 
-  await rm(temp, { recursive: true, force: true });
   const source = join(temp, "source");
   await mkdir(source, { recursive: true });
   await mkdir(artifacts, { recursive: true });
@@ -128,8 +129,8 @@ async function prepareConsumer() {
   </ItemGroup>
 </Project>
 `);
-  const consumerProps = ["-p:Configuration=Release", "-p:ImportDirectoryBuildProps=false"];
-  dotnet(["restore", consumerProject, "--configfile", config, ...consumerProps], consumer);
+  const consumerProps = ["-p:Configuration=Release", "-p:ImportDirectoryBuildProps=false", "-p:ImportDirectoryBuildTargets=false"];
+  dotnet(["restore", consumerProject, "--configfile", config, "--no-http-cache", ...consumerProps], consumer);
   const restored = join(buildEnv.NUGET_PACKAGES, packageId.toLowerCase(), packedVersion.toLowerCase(), artifact.toLowerCase());
   if (!bytes.equals(await readFile(restored))) throw new Error("Restored archive differs from the candidate.");
   console.log(candidate, createHash("sha256").update(bytes).digest("hex"));
@@ -230,7 +231,11 @@ async function smokeTest() {
         throw new Error(`MCP resources/list did not include ${uri}`);
       }
       const { contents } = await rpc("resources/read", requestId++, { uri });
-      const html = contents?.find(item => item.uri === uri)?.text;
+      const resource = contents?.find(item => item.uri === uri);
+      if (resource?.mimeType !== "text/html;profile=mcp-app") {
+        throw new Error("Missing MCP App HTML resource for " + uri);
+      }
+      const html = resource.text;
       const gallery = uri.endsWith("/gallery");
       if (!html?.includes(gallery ? "Apps UI gallery" : "dashboard-message-unavailable")) {
         throw new Error("Missing rendered view for " + uri);
@@ -285,4 +290,6 @@ try {
 } catch (error) {
   console.error(error);
   process.exitCode = 1;
+} finally {
+  await rm(temp, { recursive: true, force: true, maxRetries: 3 });
 }
