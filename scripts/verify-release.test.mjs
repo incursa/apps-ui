@@ -22,7 +22,11 @@ test("new stable versions must exceed every stable feed entry numerically", () =
   assert.throws(() => verifyOrder("0.0.9", ["0.1.0", "0.0.1"]));
   assert.throws(() => verifyOrder("0.1.0", ["0.1.0"]));
   verifyOrder("0.10.0", ["0.9.0", "1.0.0-preview.1"]);
-  for (const missing of [undefined, [], ["bad"]]) assert.throws(() => verifyOrder("1.0.0", missing));
+  for (const missing of [undefined, [], ["bad"], ["0.1.0-preview"], ["0.1.0", "1.0.0-..."]]) {
+    assert.throws(() => verifyOrder("1.0.0", missing));
+  }
+  assert.throws(() => verifyOrder("1.0.0", ["1.0.0.1"]));
+  verifyOrder("1.0.1", ["1.0.0.1"]);
 });
 
 test("only absent or matching annotated release tags pass", () => {

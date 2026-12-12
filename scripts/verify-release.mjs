@@ -19,7 +19,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 function parts(value) {
-  if (typeof value !== "string" || !/^\d+\.\d+\.\d+(?:\.\d+)?(?:-[\w.-]+)?$/.test(value)) {
+  if (typeof value !== "string" || !/^\d+\.\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(value)) {
     throw new Error("Invalid NuGet version metadata");
   }
   return value.includes("-") ? null : value.split(".").map(BigInt);
@@ -30,14 +30,17 @@ export function verifyOrder(version, versions) {
   if (!proposed || proposed.length !== 3 || !Array.isArray(versions) || !versions.length) {
     throw new Error("Missing stable candidate or feed metadata");
   }
+  let foundStable = false;
   for (const value of versions) {
     const stable = parts(value);
     if (!stable) continue;
+    foundStable = true;
     const difference = stable.findIndex((part, i) => part !== (proposed[i] ?? 0n));
     if (difference < 0 || stable[difference] > (proposed[difference] ?? 0n)) {
       throw new Error(`New version ${version} must be above published ${value}`);
     }
   }
+  if (!foundStable) throw new Error("Missing stable version history for the released package");
 }
 
 export function verifyTag(ref, sha, output) {

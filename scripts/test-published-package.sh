@@ -32,7 +32,7 @@ cp "$fixture/candidate.nupkg" "$published"
 curl() {
   while [[ "$1" != --output ]]; do shift; done
   cp "$published" "$2"
-  printf 200
+  printf '%s' "${fixture_status:-200}"
 }
 dotnet() { [[ "$1 $2" == "nuget verify" ]]; }
 export -f curl dotnet
@@ -47,3 +47,10 @@ if "${check[@]}"; then
   exit 1
 fi
 test ! -s "$GITHUB_OUTPUT"
+if fixture_status=503 "${check[@]}"; then
+  echo 'Unavailable metadata must fail.' >&2
+  exit 1
+fi
+test ! -s "$GITHUB_OUTPUT"
+fixture_status=404 "${check[@]}"
+grep -Fxq 'publish=true' "$GITHUB_OUTPUT"
