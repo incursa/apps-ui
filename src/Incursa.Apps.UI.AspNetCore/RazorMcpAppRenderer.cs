@@ -26,6 +26,7 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Mvc.ViewEngines;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 public sealed class RazorMcpAppRenderer(
@@ -69,7 +70,7 @@ public sealed class RazorMcpAppRenderer(
         string assets = options.AssetMode switch
         {
             RazorMcpAppAssetMode.Inline => await BuildInlineAssetsAsync(options, cancellationToken),
-            RazorMcpAppAssetMode.Linked => $"<link rel=\"stylesheet\" href=\"{assetOptions.Value.AssetBasePath}/apps-ui.css\"><script type=\"module\" src=\"{assetOptions.Value.AssetBasePath}/apps-ui.js\"></script>",
+            RazorMcpAppAssetMode.Linked => AppsUiAssetsTagHelper.RenderLinked(assetOptions.Value, services.GetRequiredService<IFileVersionProvider>()),
             _ => string.Empty,
         };
         return $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{title}</title>{assets}</head><body class=\"apps-scope\">{body}</body></html>";

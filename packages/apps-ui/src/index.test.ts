@@ -110,4 +110,133 @@ describe("apps ui custom elements", () => {
     expect(document.querySelector<HTMLTableRowElement>("#detail")!.hidden).toBe(false);
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
   });
+  it("keeps nested tab selection, focus and change origins independent", async () => {
+    document.body.innerHTML = `<apps-tabs id="outer"><button id="one" role="tab" aria-controls="first">One</button>
+      <button id="two" role="tab" aria-controls="second">Two</button><section id="first" role="tabpanel">
+      <apps-tabs id="inner"><button id="ia" role="tab" aria-controls="pa">A</button>
+      <button id="ib" role="tab" aria-controls="pb">B</button><div role="tabpanel" id="pa"></div>
+      <div role="tabpanel" id="pb"></div></apps-tabs></section><section id="second" role="tabpanel"></section></apps-tabs>`;
+    await Promise.resolve();
+    const get = (id: string) => document.getElementById(id)!;
+    const origins: string[] = [];
+    get("outer").addEventListener("apps-tab-change", e => origins.push((e.target as HTMLElement).id));
+    get("ib").click();
+    for (const [from, key, to] of [["ib", "Home", "ia"], ["ia", "End", "ib"], ["ib", "ArrowRight", "ia"]]) {
+      get(from).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      expect(document.activeElement).toBe(get(to));
+      expect(get("one").getAttribute("aria-selected")).toBe("true");
+      expect(get("first").hidden).toBe(false);
+    }
+    get("two").click();
+    expect(get("first").hidden).toBe(true);
+    get("one").click();
+    expect(get("ia").tabIndex).toBe(0);
+    expect(get("ib").tabIndex).toBe(-1);
+    expect(get("pa").hidden).toBe(false);
+    expect(get("pb").hidden).toBe(true);
+    expect(origins).toEqual(["inner", "inner", "inner", "inner", "outer", "outer"]);
+  });
+  it("updates automatic alert roles and leaves badges and explicit roles alone", () => {
+    document.body.innerHTML = '<apps-alert tone="info"></apps-alert><apps-badge tone="danger"></apps-badge>';
+    const alert = document.querySelector("apps-alert")!;
+    expect(alert.getAttribute("role")).toBe("status");
+    alert.setAttribute("tone", "danger");
+    expect(alert.getAttribute("role")).toBe("alert");
+    alert.removeAttribute("tone");
+    expect(alert.getAttribute("role")).toBe("status");
+    alert.setAttribute("role", "status");
+    alert.setAttribute("tone", "danger");
+    expect(alert.getAttribute("role")).toBe("status");
+    alert.removeAttribute("role");
+    expect(alert.getAttribute("role")).toBe("alert");
+    alert.setAttribute("tone", "info");
+    expect(alert.getAttribute("role")).toBe("status");
+    expect(document.querySelector("apps-badge")!.hasAttribute("role")).toBe(false);
+  });
+  it("sorts whole records while nested tables sort independently", () => {
+    document.body.innerHTML = `<apps-sortable-table><apps-expandable-table><table id="records">
+      <thead><tr><th data-sort="name">Name</th></tr></thead><tbody>
+      <tr id="b"><td>B<button data-row-toggle aria-controls="db"></button></td></tr>
+      <tr id="db"><td><apps-sortable-table><table id="nested"><thead><tr><th data-sort="sub">Sub</th></tr></thead>
+      <tbody><tr><td>2</td></tr><tr><td>1</td></tr></tbody></table></apps-sortable-table></td></tr>
+      <tr id="a"><td>A<button data-row-toggle aria-controls="da"></button></td></tr>
+      <tr id="da" hidden><td>Detail</td></tr></tbody></table></apps-expandable-table></apps-sortable-table>`;
+    const rows = () => [...document.querySelectorAll("#records > tbody > tr")].map(row => row.id);
+    const header = document.querySelector<HTMLElement>("[data-sort=name]")!;
+    const changes: unknown[] = [];
+    header.closest("apps-sortable-table")!.addEventListener("apps-sort-change", e => changes.push(e.detail));
+    header.click();
+    expect(rows()).toEqual(["a", "da", "b", "db"]);
+    expect(changes).toEqual([{ key: "name", direction: "ascending" }]);
+    document.querySelector<HTMLElement>("[data-sort=sub]")!.click();
+    expect(rows()).toEqual(["a", "da", "b", "db"]);
+    header.click();
+    expect(rows()).toEqual(["b", "db", "a", "da"]);
+    expect(document.querySelector("#nested tbody")!.textContent).toBe("12");
+    expect(document.querySelector("[data-sort=sub]")!.getAttribute("aria-sort")).toBe("ascending");
+    for (const id of ["db", "da"]) {
+      const detail = document.getElementById(id)!;
+      expect(detail.hidden).toBe(id === "da");
+      document.querySelector<HTMLElement>('[aria-controls="' + id + '"]')!.click();
+      expect(detail.hidden).toBe(id === "db");
+    }
+  });
+  it("keeps chained details with their record and handles a nested toggle once", async () => {
+    document.body.innerHTML = `<apps-sortable-table><apps-expandable-table><table>
+      <thead><tr><th data-sort="name">Name</th></tr></thead><tbody>
+      <tr id="z"><td>Z<button data-row-toggle aria-controls="child"></button></td></tr>
+      <tr id="child"><td><button data-row-toggle aria-controls="grandchild"></button></td></tr>
+      <tr id="grandchild"><td><apps-expandable-table><table><tbody>
+        <tr><td><button id="toggle" data-row-toggle aria-controls="inner"></button></td></tr>
+        <tr id="inner" hidden><td>Detail</td></tr>
+      </tbody></table></apps-expandable-table></td></tr>
+      <tr id="a"><td>A</td></tr></tbody></table></apps-expandable-table></apps-sortable-table>`;
+    await Promise.resolve();
+    const toggles: unknown[] = [];
+    const table = document.querySelector("apps-sortable-table")!;
+    table.addEventListener("apps-row-toggle", event => toggles.push(event.detail));
+    table.querySelector<HTMLElement>("#toggle")!.click();
+    expect(toggles).toEqual([{ id: "inner", expanded: true }]);
+    table.querySelector<HTMLElement>("[data-sort]")!.click();
+    expect([...table.querySelectorAll("table > tbody > tr")].map(row => row.id)).toEqual(["a", "z", "child", "grandchild", "", "inner"]);
+    expect(table.querySelector<HTMLElement>("#inner")!.hidden).toBe(false);
+  });
+  it("separates editable queries, active options and committed choices", async () => {
+    document.body.innerHTML = `<apps-combobox><input><div role="listbox">
+      <div role="option" id="a">Alpha</div><div role="option" id="b">Beta</div>
+      <div role="option" id="c" data-value="3">Gamma</div></div></apps-combobox>`;
+    await Promise.resolve();
+    const input = document.querySelector("input")!;
+    const key = (key: string) => input.dispatchEvent(new KeyboardEvent("keydown", { key }));
+    const edit = (text: string) => { input.value = text; input.dispatchEvent(new Event("input")); };
+    const changes: unknown[] = [];
+    document.querySelector("apps-combobox")!.addEventListener("apps-combobox-change", e => changes.push(e.detail));
+    key("ArrowUp");
+    expect(input.getAttribute("aria-activedescendant")).toBe("c");
+    expect(input.dataset.value).toBeUndefined();
+    const combo = document.querySelector("apps-combobox")!;
+    combo.remove();
+    document.body.append(combo);
+    await Promise.resolve();
+    expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+    key("Enter");
+    expect(changes).toEqual([]);
+    key("ArrowUp");
+    key("Enter");
+    expect(input.dataset.value).toBe("3");
+    edit("a");
+    expect(input.dataset.value).toBeUndefined();
+    expect(document.querySelector('[aria-selected="true"]')).toBeNull();
+    key("ArrowDown");
+    expect(input.getAttribute("aria-activedescendant")).toBe("a");
+    edit("none");
+    key("ArrowUp");
+    expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+    key("Enter");
+    key("Escape");
+    edit("bet");
+    key("ArrowUp");
+    key("Enter");
+    expect(changes).toEqual([{ value: "3", label: "Gamma" }, { value: "Beta", label: "Beta" }]);
+  });
 });

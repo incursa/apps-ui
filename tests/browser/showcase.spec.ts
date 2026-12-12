@@ -254,3 +254,108 @@ test("representative gallery layout is visually stable", async ({ page }, testIn
   if (testInfo.project.name === "chromium") await page.locator("html").evaluate(element => (element as HTMLElement).dataset.theme = "dark");
   await expect(page).toHaveScreenshot(`gallery-${testInfo.project.name}.png`, { fullPage: true, animations: "disabled" });
 });
+
+test("native submitters forward validation, labels and per-button overrides", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("body").evaluate((body, html) => { body.innerHTML = html; }, `<span id="action">Send draft</span><form id="post" action="/default" method="post">
+    <input required><apps-button type="submit">Default</apps-button></form>
+    <apps-button id="alt" form="post" type="submit" formaction="/draft" formmethod="get"
+      formenctype="text/plain" formtarget="_blank" formnovalidate aria-labelledby="action">Save</apps-button>`);
+  await page.evaluate(() => document.querySelector("form")!.addEventListener("submit", event => {
+    event.preventDefault();
+    const button = event.submitter as HTMLButtonElement;
+    document.body.dataset.result = [button.getAttribute("formaction") ?? button.form!.getAttribute("action"),
+      button.getAttribute("formmethod") ?? button.form!.method].join(" ");
+  }));
+  const alt = page.locator("#alt button");
+  await expect(alt).toHaveAccessibleName("Send draft");
+  await expect(alt).toHaveAttribute("formtarget", "_blank");
+  await expect(alt).toHaveAttribute("formenctype", "text/plain");
+  await page.getByRole("button", { name: "Default" }).click();
+  await expect(page.locator("body")).not.toHaveAttribute("data-result");
+  await alt.click();
+  await expect(page.locator("body")).toHaveAttribute("data-result", "/draft get");
+  await page.locator("#alt").evaluate(host => {
+    host.setAttribute("formaction", "/revised");
+    host.setAttribute("formmethod", "post");
+    host.setAttribute("formenctype", "multipart/form-data");
+    host.setAttribute("formtarget", "_self");
+    host.setAttribute("disabled", "");
+    host.click();
+  });
+  await expect(alt).toBeDisabled();
+  await expect(page.locator("body")).toHaveAttribute("data-result", "/draft get");
+  await page.locator("#alt").evaluate(host => host.removeAttribute("disabled"));
+  await expect(alt).toHaveAttribute("formenctype", "multipart/form-data");
+  await expect(alt).toHaveAttribute("formtarget", "_self");
+  await alt.click();
+  await expect(page.locator("body")).toHaveAttribute("data-result", "/revised post");
+  await page.locator("#alt").evaluate(host => {
+    for (const name of ["formaction", "formmethod", "formenctype", "formtarget", "formnovalidate", "aria-labelledby"]) host.removeAttribute(name);
+  });
+  for (const name of ["formaction", "formmethod", "formenctype", "formtarget", "formnovalidate", "aria-labelledby"]) {
+    await expect(alt).not.toHaveAttribute(name);
+  }
+  await expect(alt).toHaveAccessibleName("Save");
+  await alt.click();
+  await expect(page.locator("body")).toHaveAttribute("data-result", "/revised post");
+  await page.locator("input").fill("ready");
+  await alt.click();
+  await expect(page.locator("body")).toHaveAttribute("data-result", "/default post");
+});
+
+test("menu and tooltip relationships survive trigger edits", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("body").evaluate(body => {
+    body.innerHTML = `<span id="hint">Hint</span><span id="alt-hint">Another hint</span><apps-tooltip id="tip" for="trigger">More</apps-tooltip>
+      <apps-menu><apps-button id="trigger" aria-describedby="hint" data-apps-menu-trigger>Open</apps-button>
+      <div role="menu" id="actions"><button role="menuitem">Item</button></div></apps-menu>`;
+  });
+  const trigger = page.locator("#trigger button");
+  await expect(trigger).toHaveAttribute("aria-controls", "actions");
+  await page.locator("#trigger").evaluate(host => {
+    host.setAttribute("disabled", "");
+    host.removeAttribute("disabled");
+  });
+  await trigger.press("ArrowDown");
+  await page.locator("#trigger").evaluate(host => host.setAttribute("variant", "ghost"));
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+  await expect(trigger).toHaveAttribute("aria-controls", "actions");
+  await expect(trigger).toHaveAttribute("aria-describedby", "hint tip");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await page.locator("#trigger").evaluate(host => host.setAttribute("aria-describedby", "alt-hint"));
+  await expect(trigger).toHaveAccessibleDescription(/Another hint/);
+  expect((await trigger.getAttribute("aria-describedby"))?.split(" ").sort()).toEqual(["alt-hint", "tip"]);
+  await page.locator("#tip").evaluate(tip => tip.remove());
+  await expect(trigger).toHaveAttribute("aria-describedby", "alt-hint");
+});
+
+test("editing a combobox clears stale selection and active descendants", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("body").evaluate(body => {
+    body.innerHTML = `<apps-combobox><input><div role="listbox">
+      <div role="option" id="a">Alpha</div><div role="option" id="b">Beta</div>
+      <div role="option" id="c">Gamma</div></div></apps-combobox>`;
+    body.addEventListener("apps-combobox-change", e => body.dataset.values = (body.dataset.values ?? "") + e.detail.value);
+  });
+  const input = page.getByRole("combobox");
+  await input.press("ArrowUp");
+  await expect(input).toHaveAttribute("aria-activedescendant", "c");
+  await input.press("Enter");
+  await expect(input).toHaveValue("Gamma");
+  await input.fill("beta");
+  await expect(input).not.toHaveAttribute("data-value");
+  await expect(page.locator('[aria-selected=true]')).toHaveCount(0);
+  await input.press("ArrowDown");
+  await input.fill("nothing");
+  await expect(input).not.toHaveAttribute("aria-activedescendant");
+  await input.press("Escape");
+  await expect(input).toHaveAttribute("aria-expanded", "false");
+  await input.fill("be");
+  await input.press("ArrowDown");
+  await input.press("Enter");
+  await expect(page.locator("body")).toHaveAttribute("data-values", "GammaBeta");
+});

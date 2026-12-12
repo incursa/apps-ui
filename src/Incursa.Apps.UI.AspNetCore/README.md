@@ -48,3 +48,7 @@ builder.Services.AddMcpServer()
 The renderer does not add authentication data, cookies, or credentials to generated HTML. Host bridge code remains the application’s responsibility and should use the official MCP Apps browser SDK directly.
 
 Licensed under Apache-2.0. See the included `LICENSE` and `NOTICE` files.
+
+## Linked MCP resources
+
+`RazorMcpAppAssetMode.Linked` uses the same encoded `AssetBasePath`, `IncludeStyles` and `IncludeScript` settings as `<apps-ui-assets>`. Set `Version` to override the local file hash. Inline mode reads local assets directly and includes both bundles regardless of the linked inclusion switches.

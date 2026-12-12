@@ -56,8 +56,8 @@ dotnet restore --configfile NuGet.Config
 
 Run the repository checks after `npm run build`.
 
-- `npm run test:consume` installs the npm tarball in a temporary project, bundles representative imports, and builds a .NET consumer using the packed NuGet library.
-- `npm run test:showcase-artifacts` uses an isolated NuGet packages folder, publishes the copied showcase against the current NuGet artifact, and checks the production-mode application on loopback. It verifies synthetic health, the homepage, the packaged stylesheet, and MCP initialization, tools, and resources.
+- `npm run test:consume` packs both libraries into an empty directory, verifies npm lock integrity and version, and compares the isolated .NET restore with the candidate by SHA-256. The strict TypeScript consumer checks component and document listeners. Both the compiler and the browser bundler must resolve imports from the installed package without relying on workspace dependencies. The command reports both paths, versions and hashes.
+- `npm run test:showcase-artifacts` uses an isolated NuGet packages folder, publishes the copied showcase against the current NuGet artifact, and checks the production-mode application on loopback. It verifies synthetic health, the homepage, the packaged stylesheet, and MCP initialization, tools, and both rendered resources including their inline bundles. Pass `npm run test:showcase-artifacts -- <path-to-package>` to test a specific candidate independent of the project version.
 
 ## Confirm artifact identity and release status
 

@@ -30,18 +30,22 @@ public sealed class AppsUiAssetsTagHelper(
 
     public override void Process(TagHelperContext context, TagHelperOutput output)
     {
-        AppsUiOptions value = options.Value;
-        string stylesPath = VersionPath($"{value.AssetBasePath}/apps-ui.css", value.Version);
-        string scriptPath = VersionPath($"{value.AssetBasePath}/apps-ui.js", value.Version);
-        string markdownPath = Markdown ? VersionPath($"{value.AssetBasePath}/apps-markdown.js", value.Version) : string.Empty;
         output.TagName = null;
-        output.Content.SetHtmlContent(
-            (value.IncludeStyles ? $"<link rel=\"stylesheet\" href=\"{HtmlEncoder.Default.Encode(stylesPath)}\">" : string.Empty) +
-            (value.IncludeScript ? $"<script type=\"module\" src=\"{HtmlEncoder.Default.Encode(scriptPath)}\"></script>" : string.Empty) +
-            (Markdown ? $"<script type=\"module\" src=\"{HtmlEncoder.Default.Encode(markdownPath)}\"></script>" : string.Empty));
+        output.Content.SetHtmlContent(RenderLinked(options.Value, fileVersionProvider, Markdown));
     }
 
-    private string VersionPath(string path, string? version) => string.IsNullOrWhiteSpace(version)
-        ? fileVersionProvider.AddFileVersionToPath(PathString.Empty, path)
-        : $"{path}?v={UrlEncoder.Default.Encode(version)}";
+    internal static string RenderLinked(AppsUiOptions value, IFileVersionProvider provider, bool markdown = false)
+    {
+        string VersionPath(string path, string? version) => string.IsNullOrWhiteSpace(version)
+            ? provider.AddFileVersionToPath(PathString.Empty, path)
+            : $"{path}?v={UrlEncoder.Default.Encode(version)}";
+
+        string stylesPath = VersionPath($"{value.AssetBasePath}/apps-ui.css", value.Version);
+        string scriptPath = VersionPath($"{value.AssetBasePath}/apps-ui.js", value.Version);
+        string markdownPath = markdown ? VersionPath($"{value.AssetBasePath}/apps-markdown.js", value.Version) : string.Empty;
+        return
+            (value.IncludeStyles ? $"<link rel=\"stylesheet\" href=\"{HtmlEncoder.Default.Encode(stylesPath)}\">" : string.Empty) +
+            (value.IncludeScript ? $"<script type=\"module\" src=\"{HtmlEncoder.Default.Encode(scriptPath)}\"></script>" : string.Empty) +
+            (markdown ? $"<script type=\"module\" src=\"{HtmlEncoder.Default.Encode(markdownPath)}\"></script>" : string.Empty);
+    }
 }

@@ -93,6 +93,73 @@ public sealed class ShowcaseSmokeTests : IClassFixture<WebApplicationFactory<Pro
         html.ShouldContain("Apps UI gallery");
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public async Task LinkedAssetsHonorSettings(bool styles, bool script)
+    {
+        await using var configured = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.PostConfigure<AppsUiOptions>(options =>
+            {
+                options.AssetBasePath = "/a&b\"c";
+                options.Version = "a&b";
+                options.IncludeStyles = styles;
+                options.IncludeScript = script;
+            })));
+        using IServiceScope scope = configured.Services.CreateScope();
+        IRazorMcpAppRenderer renderer = scope.ServiceProvider.GetRequiredService<IRazorMcpAppRenderer>();
+        string html = await renderer.RenderAsync("/Views/Mcp/Gallery.cshtml", options: new() { AssetMode = RazorMcpAppAssetMode.Linked }, cancellationToken: TestContext.Current.CancellationToken);
+        string expected = (styles ? "<link rel=\"stylesheet\" href=\"/a&amp;b&quot;c/apps-ui.css?v=a%26b\">" : string.Empty)
+            + (script ? "<script type=\"module\" src=\"/a&amp;b&quot;c/apps-ui.js?v=a%26b\"></script>" : string.Empty);
+        html.ShouldContain("</title>" + expected + "</head>");
+        using HttpClient configuredClient = configured.CreateClient();
+        string home = await configuredClient.GetStringAsync("/", TestContext.Current.CancellationToken);
+        if (expected.Length > 0)
+        {
+            home.ShouldContain(expected);
+        }
+
+        if (!styles)
+        {
+            home.ShouldNotContain("apps-ui.css");
+        }
+
+        if (!script)
+        {
+            home.ShouldNotContain("apps-ui.js");
+        }
+    }
+
+    [Fact]
+    public async Task InlineAssetsIgnoreLinkedSwitches()
+    {
+        await using var configured = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.PostConfigure<AppsUiOptions>(options =>
+            {
+                options.IncludeStyles = false;
+                options.IncludeScript = false;
+                options.Version = "linked-only";
+            })));
+        using IServiceScope scope = configured.Services.CreateScope();
+        IRazorMcpAppRenderer renderer = scope.ServiceProvider.GetRequiredService<IRazorMcpAppRenderer>();
+        string html = await renderer.RenderAsync("/Views/Mcp/Gallery.cshtml", cancellationToken: TestContext.Current.CancellationToken);
+        html.ShouldContain("<style>");
+        html.ShouldContain("<script type=\"module\">");
+        html.ShouldNotContain("?v=linked-only");
+    }
+
+    [Fact]
+    public async Task LinkedAssetsUseLocalHashes()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        IRazorMcpAppRenderer renderer = scope.ServiceProvider.GetRequiredService<IRazorMcpAppRenderer>();
+        string html = await renderer.RenderAsync("/Views/Mcp/Gallery.cshtml", options: new() { AssetMode = RazorMcpAppAssetMode.Linked }, cancellationToken: TestContext.Current.CancellationToken);
+        html.ShouldContain("apps-ui.css?v=");
+        html.ShouldContain("apps-ui.js?v=");
+    }
+
     [Fact]
     public void OfficialMcpResourcesAreRegistered()
     {

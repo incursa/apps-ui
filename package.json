@@ -16,11 +16,12 @@
     "test:browser:install": "playwright install chromium",
     "size": "node scripts/measure-bundles.mjs",
     "test:consume": "node scripts/test-package-consumption.mjs",
-    "test:plugin-artifact": "node --test scripts/test-plugin-artifact.test.mjs && node scripts/test-plugin-artifact.mjs",
+    "test:zip": "node --test scripts/test-plugin-artifact.test.mjs",
+    "test:plugin-artifact": "npm run test:zip && node scripts/test-plugin-artifact.mjs",
     "test:showcase-artifacts": "node scripts/test-showcase-from-artifacts.mjs",
     "test:nuget-evidence": "vitest run scripts/collect-nuget-evidence.test.mjs",
     "verify:nuget-package": "node scripts/collect-nuget-evidence.mjs",
-    "verify": "npm run lint:headers && npm run build && npm run test && npm run test:nuget-evidence && npm run size && npm run test:consume && npm pack -w @incursa/apps-ui --dry-run"
+    "verify": "npm run lint:headers && npm run test:zip && npm run build && npm run test && npm run test:nuget-evidence && npm run size && npm run test:consume && npm pack -w @incursa/apps-ui --dry-run"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

@@ -33,17 +33,19 @@ export type AppsRowToggleDetail = { id: string; expanded: boolean };
 let componentId = 0;
 const nextId = (prefix: string): string => `${prefix}-${++componentId}`;
 
+const ensureButton = Symbol();
+
 class AppsButtonElement extends HTMLElement {
-  static observedAttributes = ["class", "type", "disabled", "name", "value", "form", "variant", "tone", "size", "label", "aria-label", "aria-pressed", "aria-expanded", "aria-controls", "aria-haspopup", "aria-describedby", "title"];
+  static observedAttributes = ["class", "type", "disabled", "name", "value", "form", "formaction", "formmethod", "formenctype", "formtarget", "formnovalidate", "aria-labelledby", "variant", "tone", "size", "label", "aria-label", "aria-pressed", "aria-expanded", "aria-controls", "aria-haspopup", "aria-describedby", "title"];
   private control?: HTMLButtonElement;
   private forwardedClasses = new Set<string>();
 
   connectedCallback(): void {
     this.classList.add("apps-component-host");
-    queueMicrotask(() => { if (this.isConnected) this.initialize(); });
+    queueMicrotask(() => { if (this.isConnected) this[ensureButton](); });
   }
 
-  private initialize(): void {
+  [ensureButton](): void {
     if (this.control) return;
     this.control = this.querySelector<HTMLButtonElement>(":scope > button[data-apps-control]") ?? undefined;
     if (!this.control) {
@@ -56,11 +58,11 @@ class AppsButtonElement extends HTMLElement {
     this.sync();
   }
 
-  attributeChangedCallback(): void { this.sync(); }
+  attributeChangedCallback(name: string, previous: string | null): void { this.sync(name, previous); }
   override click(): void { this.control?.click(); }
   override focus(options?: FocusOptions): void { this.control?.focus(options); }
 
-  private sync(): void {
+  private sync(changed?: string, previous?: string | null): void {
     const button = this.control;
     if (!button) return;
     button.classList.add("apps-btn");
@@ -70,7 +72,15 @@ class AppsButtonElement extends HTMLElement {
     for (const className of this.forwardedClasses) button.classList.add(className);
     button.type = (this.getAttribute("type") as "button" | "submit" | "reset" | null) ?? "button";
     button.disabled = this.hasAttribute("disabled");
-    for (const name of ["name", "value", "form", "title", "aria-pressed", "aria-expanded", "aria-controls", "aria-haspopup", "aria-describedby"]) {
+    for (const name of ["name", "value", "form", "formaction", "formmethod", "formenctype", "formtarget", "formnovalidate", "aria-labelledby", "title", "aria-pressed", "aria-expanded", "aria-controls", "aria-haspopup", "aria-describedby"]) {
+      if (name === "aria-describedby") {
+        const ids = new Set(button.getAttribute(name)?.split(/\s+/).filter(Boolean));
+        if (changed === name) for (const id of previous?.split(/\s+/) ?? []) ids.delete(id);
+        for (const id of this.getAttribute(name)?.split(/\s+/) ?? []) if (id) ids.add(id);
+        if (ids.size) button.setAttribute(name, [...ids].join(" ")); else button.removeAttribute(name);
+        continue;
+      }
+      if (["aria-expanded", "aria-controls", "aria-haspopup"].includes(name) && changed && changed !== name) continue;
       const value = this.getAttribute(name);
       if (value === null) button.removeAttribute(name); else button.setAttribute(name, value);
     }
@@ -87,18 +97,27 @@ class AppsButtonElement extends HTMLElement {
 class AppsIconButtonElement extends AppsButtonElement {}
 
 class AppsToneElement extends HTMLElement {
-  static observedAttributes = ["tone"];
+  static observedAttributes = ["tone", "role"];
+  private automatic = !this.hasAttribute("role");
+  private updatingRole = false;
   protected componentClass = "";
   protected defaultRole?: string;
 
   connectedCallback(): void { this.sync(); }
-  attributeChangedCallback(): void { this.sync(); }
+  attributeChangedCallback(name: string): void {
+    if (this.updatingRole) return;
+    if (name === "role") this.automatic = !this.hasAttribute("role");
+    this.sync();
+  }
 
   protected sync(): void {
     if (this.componentClass) this.classList.add(this.componentClass);
     const tone = this.getAttribute("tone");
     if (tone) this.dataset.tone = tone; else delete this.dataset.tone;
-    if (!this.hasAttribute("role") && (this.defaultRole || tone === "danger")) this.setAttribute("role", tone === "danger" ? "alert" : this.defaultRole!);
+    if (!this.defaultRole || !this.automatic) return;
+    this.updatingRole = true;
+    this.setAttribute("role", tone === "danger" ? "alert" : this.defaultRole);
+    this.updatingRole = false;
   }
 }
 
@@ -112,17 +131,25 @@ class AppsTabsElement extends HTMLElement {
     this.classList.add("apps-tabs");
     this.addEventListener("click", this.onClick);
     this.addEventListener("keydown", this.onKeyDown);
-    this.sync();
+    if (this.tabs().length) this.sync();
+    else queueMicrotask(() => { if (this.isConnected) this.sync(); });
   }
   disconnectedCallback(): void { this.removeEventListener("click", this.onClick); this.removeEventListener("keydown", this.onKeyDown); }
-  private tabs = (): HTMLElement[] => [...this.querySelectorAll<HTMLElement>('[role="tab"]')];
+  private tabs = (): HTMLElement[] => [...this.querySelectorAll<HTMLElement>('[role="tab"]')].filter(tab => tab.closest("apps-tabs") === this);
   private select(tab: HTMLElement, focus = false): void {
-    for (const item of this.tabs()) { const selected = item === tab; item.setAttribute("aria-selected", String(selected)); item.tabIndex = selected ? 0 : -1; const panel = this.querySelector<HTMLElement>(`#${CSS.escape(item.getAttribute("aria-controls") ?? "")}`); if (panel) panel.hidden = !selected; }
+    for (const item of this.tabs()) {
+      const selected = item === tab;
+      item.setAttribute("aria-selected", String(selected));
+      item.tabIndex = selected ? 0 : -1;
+      const id = item.getAttribute("aria-controls");
+      const panel = id && this.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
+      if (panel && panel.closest("apps-tabs") === this) panel.hidden = !selected;
+    }
     if (focus) tab.focus();
     this.dispatchEvent(new CustomEvent("apps-tab-change", { bubbles: true, detail: { id: tab.id } }));
   }
   private sync(): void { const tabs = this.tabs(); if (tabs.length) this.select(tabs.find(x => x.getAttribute("aria-selected") === "true") ?? tabs[0]); }
-  private onClick = (event: Event): void => { const tab = (event.target as Element).closest<HTMLElement>('[role="tab"]'); if (tab && this.contains(tab)) this.select(tab); };
+  private onClick = (event: Event): void => { const tab = (event.target as Element).closest<HTMLElement>('[role="tab"]'); if (tab?.closest("apps-tabs") === this) this.select(tab); };
   private onKeyDown = (event: KeyboardEvent): void => { if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return; const tabs = this.tabs(); const current = tabs.indexOf(event.target as HTMLElement); if (current < 0) return; event.preventDefault(); const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (current + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length; this.select(tabs[next], true); };
 }
 
@@ -145,12 +172,66 @@ class AppsSortableTableElement extends HTMLElement {
   connectedCallback(): void { this.addEventListener("click", this.sort); }
   disconnectedCallback(): void { this.removeEventListener("click", this.sort); }
   private sort = (event: Event): void => {
-    const header = (event.target as Element).closest<HTMLElement>("[data-sort]"); const table = this.querySelector("table"); const body = table?.tBodies[0]; if (!header || !body) return;
-    const index = Array.from(header.parentElement!.children).indexOf(header); const direction = header.getAttribute("aria-sort") === "ascending" ? "descending" : "ascending";
-    for (const other of table!.querySelectorAll<HTMLElement>("[aria-sort]")) other.removeAttribute("aria-sort"); header.setAttribute("aria-sort", direction);
-    const rows = Array.from(body.querySelectorAll("tr")); const numeric = header.dataset.type === "number"; rows.sort((a,b) => { const av=a.querySelectorAll("th,td")[index]?.textContent?.trim() ?? ""; const bv=b.querySelectorAll("th,td")[index]?.textContent?.trim() ?? ""; const result=numeric ? Number(av)-Number(bv) : av.localeCompare(bv, undefined, {numeric:true,sensitivity:"base"}); return direction === "ascending" ? result : -result; }); body.append(...rows);
+    const header = (event.target as Element).closest<HTMLElement>("[data-sort]");
+    const table = this.querySelector("table");
+    const body = table?.tBodies[0];
+    if (!header || !table || !body || header.closest("table") !== table) return;
+    const index = Array.from(header.parentElement!.children).indexOf(header);
+    const direction = header.getAttribute("aria-sort") === "ascending" ? "descending" : "ascending";
+    for (const other of table.querySelectorAll("[aria-sort]")) {
+      if (other.closest("table") === table) other.removeAttribute("aria-sort");
+    }
+    header.setAttribute("aria-sort", direction);
+
+    const rows = Array.from(body.querySelectorAll<HTMLTableRowElement>(":scope > tr"));
+    const byId = new Map(rows.filter(row => row.id).map(row => [row.id, row]));
+    const details = new Set<HTMLTableRowElement>();
+    const children = new Map<HTMLTableRowElement, HTMLTableRowElement[]>();
+    for (const row of rows) {
+      const group: HTMLTableRowElement[] = [];
+      for (const trigger of row.querySelectorAll("[data-row-toggle][aria-controls]")) {
+        if (trigger.closest("tr") !== row) continue;
+        const detail = byId.get(trigger.getAttribute("aria-controls")!);
+        if (detail && detail !== row && !details.has(detail)) {
+          details.add(detail);
+          group.push(detail);
+        }
+      }
+      if (group.length) children.set(row, group.reverse());
+    }
+    const records = rows.filter(row => !details.has(row)).map(row => {
+      const cell = row.querySelectorAll<HTMLElement>(":scope > td, :scope > th")[index];
+      let value = "";
+      if (cell) {
+        const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+        for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+          if (text.parentElement?.closest("table") === table) value += text.textContent;
+        }
+      }
+      return { row, value: value.trim() };
+    });
+    records.sort((a, b) => {
+      const result = header.dataset.type === "number" ? Number(a.value) - Number(b.value)
+        : a.value.localeCompare(b.value, undefined, { numeric: true, sensitivity: "base" });
+      return direction === "ascending" ? result : -result;
+    });
+    // Each detail has one owner. Move its whole subtree before the next record.
+    for (const record of records) {
+      const pending = [record.row];
+      while (pending.length) {
+        const row = pending.pop()!;
+        body.append(row);
+        const group = children.get(row);
+        if (group) pending.push(...group);
+      }
+    }
     this.dispatchEvent(new CustomEvent("apps-sort-change", { bubbles: true, detail: { key: header.dataset.sort, direction } }));
   };
+}
+
+function nativeTrigger(host?: HTMLElement): HTMLElement | undefined {
+  if (host instanceof AppsButtonElement) host[ensureButton]();
+  return host?.querySelector<HTMLElement>(":scope > button[data-apps-control]") ?? host;
 }
 
 class AppsTooltipElement extends HTMLElement {
@@ -166,7 +247,7 @@ class AppsTooltipElement extends HTMLElement {
     queueMicrotask(() => { if (this.isConnected) this.connectTarget(); });
   }
   disconnectedCallback(): void { this.disconnectTarget(); }
-  attributeChangedCallback(): void { if (this.isConnected) this.connectTarget(); }
+  attributeChangedCallback(): void { queueMicrotask(() => { if (this.isConnected) this.connectTarget(); }); }
 
   show(): void {
     clearTimeout(this.showTimer);
@@ -186,7 +267,7 @@ class AppsTooltipElement extends HTMLElement {
     this.disconnectTarget();
     const id = this.getAttribute("for");
     const candidate = id ? document.getElementById(id) ?? undefined : undefined;
-    this.target = candidate?.querySelector<HTMLElement>(":scope > button[data-apps-control]") ?? candidate;
+    this.target = nativeTrigger(candidate);
     if (!this.target) return;
     const describedBy = new Set((this.target.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean));
     describedBy.add(this.id);
@@ -223,7 +304,7 @@ class AppsMenuElement extends HTMLElement {
   private initialize(): void {
     if (this.trigger || this.menu) return;
     const triggerHost = this.querySelector<HTMLElement>("[data-apps-menu-trigger]") ?? undefined;
-    this.trigger = triggerHost?.querySelector<HTMLElement>(":scope > button[data-apps-control]") ?? triggerHost;
+    this.trigger = nativeTrigger(triggerHost);
     this.menu = this.querySelector<HTMLElement>('[role="menu"]') ?? undefined;
     if (!this.trigger || !this.menu) return;
     this.menu.id ||= nextId("apps-menu");
@@ -308,6 +389,7 @@ class AppsComboboxElement extends HTMLElement {
     document.addEventListener("click", this.onDocumentClick);
   }
   disconnectedCallback(): void {
+    this.close();
     this.input?.removeEventListener("input", this.onInput);
     this.input?.removeEventListener("keydown", this.onKeyDown);
     this.listbox?.removeEventListener("click", this.onClick);
@@ -337,13 +419,19 @@ class AppsComboboxElement extends HTMLElement {
   }
   private onInput = (): void => {
     const query = this.input?.value.trim().toLocaleLowerCase() ?? "";
-    for (const option of this.listbox?.querySelectorAll<HTMLElement>('[role="option"]') ?? []) option.hidden = query.length > 0 && !(option.textContent ?? "").toLocaleLowerCase().includes(query);
+    if (!this.input) return;
+    delete this.input.dataset.value;
+    this.input.removeAttribute("aria-activedescendant");
+    for (const option of this.listbox?.querySelectorAll<HTMLElement>('[role="option"]') ?? []) {
+      option.setAttribute("aria-selected", "false");
+      option.hidden = query.length > 0 && !(option.textContent ?? "").toLocaleLowerCase().includes(query);
+    }
     this.activeIndex = -1;
     this.open();
   };
   private onKeyDown = (event: KeyboardEvent): void => {
     if (event.key === "Escape") { this.close(); return; }
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); this.open(); this.activate(this.activeIndex + (event.key === "ArrowDown" ? 1 : -1)); return; }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); this.open(); this.activate(event.key === "ArrowDown" ? this.activeIndex + 1 : this.activeIndex < 0 ? -1 : this.activeIndex - 1); return; }
     if (event.key === "Enter" && this.activeIndex >= 0) { event.preventDefault(); const option = this.options()[this.activeIndex]; if (option) this.select(option); }
   };
   private onClick = (event: Event): void => { const option = (event.target as Element).closest<HTMLElement>('[role="option"]'); if (option && this.contains(option)) this.select(option); };
@@ -427,18 +515,22 @@ class AppsTagInputElement extends HTMLElement {
 class AppsExpandableTableElement extends HTMLElement {
   connectedCallback(): void {
     this.addEventListener("click", this.onClick);
+    queueMicrotask(() => { if (this.isConnected) this.sync(); });
+  }
+  private sync(): void {
     for (const trigger of this.querySelectorAll<HTMLElement>("[data-row-toggle][aria-controls]")) {
+      if (trigger.closest("apps-expandable-table") !== this) continue;
       const row = document.getElementById(trigger.getAttribute("aria-controls") ?? "");
-      trigger.setAttribute("aria-expanded", String(row ? !row.hidden : false));
+      trigger.setAttribute("aria-expanded", String(row?.closest("apps-expandable-table") === this && !row.hidden));
     }
   }
   disconnectedCallback(): void { this.removeEventListener("click", this.onClick); }
   private onClick = (event: Event): void => {
     const trigger = (event.target as Element).closest<HTMLElement>("[data-row-toggle][aria-controls]");
-    if (!trigger || !this.contains(trigger)) return;
+    if (trigger?.closest("apps-expandable-table") !== this) return;
     const id = trigger.getAttribute("aria-controls") ?? "";
     const row = document.getElementById(id);
-    if (!row || !this.contains(row)) return;
+    if (row?.closest("apps-expandable-table") !== this) return;
     row.hidden = !row.hidden;
     trigger.setAttribute("aria-expanded", String(!row.hidden));
     this.dispatchEvent(new CustomEvent<AppsRowToggleDetail>("apps-row-toggle", { bubbles: true, detail: { id, expanded: !row.hidden } }));
@@ -492,7 +584,7 @@ declare global {
     "apps-code-block": AppsCodeBlockElement;
     "apps-icon": AppsIconElement;
   }
-  interface HTMLElementEventMap {
+  interface AppsComponentEventMap {
     "apps-theme-change": CustomEvent<AppsThemeChangeDetail>;
     "apps-tab-change": CustomEvent<AppsTabChangeDetail>;
     "apps-sort-change": CustomEvent<AppsSortChangeDetail>;
@@ -502,5 +594,6 @@ declare global {
     "apps-row-toggle": CustomEvent<AppsRowToggleDetail>;
     "apps-date-range-change": CustomEvent<AppsDateRange>;
   }
-  interface DocumentEventMap { "apps-toast": CustomEvent<AppsToastDetail>; }
+  interface HTMLElementEventMap extends AppsComponentEventMap {}
+  interface DocumentEventMap extends AppsComponentEventMap { "apps-toast": CustomEvent<AppsToastDetail>; }
 }
