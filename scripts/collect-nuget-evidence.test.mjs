@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import AdmZip from "adm-zip";
 import { expect, test } from "vitest";
 import { readNuspec } from "./collect-nuget-evidence.mjs";
 
@@ -45,4 +46,21 @@ test("captures nuspec dependency groups and preserves version ranges and asset e
 
 test("rejects a missing dependency group even when the same framework has a framework reference", async () => {
   await expect(readNuspec(nuspec.replace('<group targetFramework="net10.0" />', ""))).rejects.toThrow("dependency groups");
+});
+
+test("rejects a declared icon when the archive omits or substitutes the image", async () => {
+  const metadata = nuspec.replace("<metadata>", `<metadata>
+    <title>Incursa Apps UI for ASP.NET Core</title>
+    <authors>Incursa</authors>
+    <projectUrl>https://github.com/incursa/apps-ui</projectUrl>
+    <repository type="git" url="https://github.com/incursa/apps-ui" />
+    <license type="expression">Apache-2.0</license>
+    <icon>package-icon.png</icon>
+    <readme>README.md</readme>
+    <description>Razor UI</description>
+    <tags>mcp-apps</tags>`);
+  const archive = new AdmZip();
+  await expect(readNuspec(metadata, archive)).rejects.toThrow("package-icon.png");
+  archive.addFile("package-icon.png", Buffer.from("wrong image"));
+  await expect(readNuspec(metadata, archive)).rejects.toThrow("package-icon.png");
 });

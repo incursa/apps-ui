@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -27,7 +28,40 @@ const packageId = "Incursa.Apps.UI.AspNetCore";
 const feed = "https://api.nuget.org/v3/index.json";
 const frameworks = ["net8.0", "net10.0"];
 
-export async function readNuspec(xml) {
+async function verifyPackageContents(metadata, archive) {
+  const repository = "https://github.com/incursa/apps-ui";
+  const field = name => metadata.querySelector(name)?.textContent?.trim();
+  assert.equal(field("authors"), "Incursa");
+  assert.equal(field("projectUrl"), repository);
+  assert.equal(metadata.querySelector("repository")?.getAttribute("url"), repository);
+  assert.equal(field("license"), "Apache-2.0");
+  assert.equal(metadata.querySelector("license").getAttribute("type"), "expression");
+  assert.equal(field("icon"), "package-icon.png");
+  assert.equal(field("readme"), "README.md");
+  assert.match(field("title"), /ASP\.NET Core/);
+  assert.match(field("description"), /Razor/);
+  assert.match(field("tags"), /\bmcp-apps\b/);
+
+  const files = {
+    "package-icon.png": "assets/package-icon.png",
+    "README.md": `src/${packageId}/README.md`,
+    LICENSE: "LICENSE",
+    NOTICE: "packages/apps-ui/NOTICE",
+  };
+  for (const [entry, source] of Object.entries(files)) {
+    const expected = await readFile(new URL("../" + source, import.meta.url));
+    assert(archive.readFile(entry)?.equals(expected), `Missing or incorrect package entry: ${entry}`);
+  }
+  for (const name of ["marked-LICENSE.txt", "dompurify-LICENSE.txt"]) {
+    assert(archive.readAsText("staticwebassets/apps-ui/" + name).trim(), `Missing license: ${name}`);
+  }
+  for (const framework of frameworks) {
+    const docs = archive.readAsText(`lib/${framework}/${packageId}.xml`);
+    assert(docs.includes("ServiceCollectionExtensions.AddIncursaAppsUi"), `Missing API documentation for ${framework}`);
+  }
+}
+
+export async function readNuspec(xml, archive) {
   const window = new Window();
   try {
     const document = new window.DOMParser().parseFromString(xml, "application/xml");
@@ -47,6 +81,7 @@ export async function readNuspec(xml) {
     if (groups.length !== frameworks.length || !frameworks.every(framework => Object.hasOwn(dependencyGroups, framework))) {
       throw new Error(`Expected nuspec dependency groups for ${frameworks.join(" and ")}.`);
     }
+    if (archive) await verifyPackageContents(metadata, archive);
     return { packageId: id, packageVersion: version, dependencyGroups };
   } finally {
     await window.happyDOM.close();
@@ -117,8 +152,8 @@ export async function collectEvidence(candidate, targets = frameworks) {
     await mkdir(source);
     const staged = join(source, basename(candidate));
     await copyFile(candidate, staged);
-    const xml = new AdmZip(staged).readAsText(`${packageId}.nuspec`);
-    const nuspec = await readNuspec(xml);
+    const archive = new AdmZip(staged);
+    const nuspec = await readNuspec(archive.readAsText(`${packageId}.nuspec`), archive);
     if (basename(staged) !== `${packageId}.${nuspec.packageVersion}.nupkg`) {
       throw new Error("Expected the packed filename to match the nuspec package ID and version.");
     }

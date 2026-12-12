@@ -16,12 +16,15 @@ namespace Incursa.Apps.UI.AspNetCore;
 
 using Microsoft.AspNetCore.Razor.TagHelpers;
 
+/// <summary>Groups a form control with its label, hints or validation messages.</summary>
 [HtmlTargetElement("apps-field")]
 public sealed class AppsFieldTagHelper : TagHelper
 {
+    /// <summary>Gets or sets the element selected by the <c>as</c> attribute. Use div (default), label or fieldset.</summary>
     [HtmlAttributeName("as")]
     public string Element { get; set; } = "div";
 
+    /// <inheritdoc/>
     public override void Process(TagHelperContext context, TagHelperOutput output)
     {
         string element = Element.ToLowerInvariant();

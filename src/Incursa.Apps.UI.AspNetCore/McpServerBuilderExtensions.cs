@@ -18,8 +18,10 @@ using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Extensions.Apps;
 using ModelContextProtocol.Server;
 
+/// <summary>Registers Razor views as MCP App resources.</summary>
 public static class McpServerBuilderExtensions
 {
+    /// <summary>Adds a resource that renders its view in a new service scope on each read. Call after <c>WithMcpApps()</c>.</summary>
     public static IMcpServerBuilder WithRazorMcpApp(this IMcpServerBuilder builder, RazorMcpAppResourceOptions options)
     {
         ArgumentNullException.ThrowIfNull(builder);

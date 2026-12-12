@@ -16,17 +16,30 @@ namespace Incursa.Apps.UI.AspNetCore;
 
 using Microsoft.AspNetCore.Razor.TagHelpers;
 
+/// <summary>Renders a native button with an accessible name for its icon.</summary>
 [HtmlTargetElement("apps-icon-button")]
 public sealed class AppsIconButtonTagHelper : TagHelper
 {
+    /// <summary>Gets or sets the required, nonempty accessible name for the button.</summary>
     [HtmlAttributeName("label")]
     public string Label { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the button style. The default is <c>secondary</c>.</summary>
     public string Variant { get; set; } = "secondary";
+
+    /// <summary>Gets or sets the optional color tone.</summary>
     public string? Tone { get; set; }
+
+    /// <summary>Gets or sets the optional size token.</summary>
     public string? Size { get; set; }
+
+    /// <summary>Gets or sets the native button type. Set to <c>submit</c> to submit a form.</summary>
     public string Type { get; set; } = "button";
+
+    /// <summary>Gets or sets a value indicating whether the button is disabled.</summary>
     public bool Disabled { get; set; }
 
+    /// <inheritdoc/>
     public override void Process(TagHelperContext context, TagHelperOutput output)
     {
         if (string.IsNullOrWhiteSpace(Label))

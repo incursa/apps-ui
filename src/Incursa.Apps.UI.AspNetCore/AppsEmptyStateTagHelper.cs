@@ -16,9 +16,11 @@ namespace Incursa.Apps.UI.AspNetCore;
 
 using Microsoft.AspNetCore.Razor.TagHelpers;
 
+/// <summary>Renders a styled container for a message when no results are available.</summary>
 [HtmlTargetElement("apps-empty-state")]
 public sealed class AppsEmptyStateTagHelper : TagHelper
 {
+    /// <inheritdoc/>
     public override void Process(TagHelperContext context, TagHelperOutput output)
     {
         output.TagName = "div";

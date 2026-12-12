@@ -29,6 +29,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
+/// <summary>Renders an MVC view as an HTML document using a new HTTP context and the current service scope.</summary>
 public sealed class RazorMcpAppRenderer(
     IRazorViewEngine viewEngine,
     ITempDataProvider tempDataProvider,
@@ -36,6 +37,7 @@ public sealed class RazorMcpAppRenderer(
     IWebHostEnvironment environment,
     IOptions<AppsUiOptions> assetOptions) : IRazorMcpAppRenderer
 {
+    /// <inheritdoc/>
     public async Task<string> RenderAsync(string viewName, object? model = null, RazorMcpAppRenderOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(viewName);

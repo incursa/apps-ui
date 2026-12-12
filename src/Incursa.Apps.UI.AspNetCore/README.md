@@ -1,40 +1,55 @@
-# Incursa.Apps.UI.AspNetCore
+# Incursa Apps UI for ASP.NET Core
 
-This Razor Class Library exposes the `@incursa/apps-ui` browser assets as static web assets, adds small Tag Helpers for common markup, and renders ordinary MVC/Razor views as MCP App HTML resources.
+Build MVC views and Razor Pages with native buttons, fields, alerts, cards and badges. The Razor Class Library includes the CSS and Web Components for interactive controls. You can also serve a Razor view as an MCP App resource.
 
-Install a released version from nuget.org.
+The package targets **.NET 8 and .NET 10** and uses the ASP.NET Core shared framework. The browser assets ship with the package. You can use them without installing npm or React.
+
+## Add a styled form
+
+Install the package in an ASP.NET Core web project.
 
 ```sh
 dotnet add package Incursa.Apps.UI.AspNetCore
 ```
 
-To consume a build from source, pack the library and restore the `.nupkg` from a local package source.
-
-Register services and assets:
+In `Program.cs`, register Apps UI alongside MVC before `builder.Build()`. For Razor Pages, use `AddRazorPages()` in place of `AddControllersWithViews()`.
 
 ```csharp
+using Incursa.Apps.UI.AspNetCore;
+
 builder.Services.AddControllersWithViews();
 builder.Services.AddIncursaAppsUi();
 ```
 
+Keep static assets enabled through `app.UseStaticFiles()` or the static asset endpoints in your web template. Add the following line to `Views/_ViewImports.cshtml` or `Pages/_ViewImports.cshtml`.
+
 ```razor
 @addTagHelper *, Incursa.Apps.UI.AspNetCore
-<apps-ui-assets />
-<apps-button type="submit">Save</apps-button>
-<apps-icon-button label="More actions">...</apps-icon-button>
-<apps-card as="section">...</apps-card>
-<apps-alert tone="success">Saved.</apps-alert>
 ```
 
-Tag Helpers are provided for `apps-button`, `apps-icon-button`, `apps-badge`, `apps-card`, `apps-alert`, `apps-field`, and `apps-empty-state`. They render native `<button>`, `<span>`, `<div>`, `<label>`, `<fieldset>`, `<section>`, or `<article>` elements rather than requiring a client-side Razor runtime. Interactive Web Components such as `apps-tabs`, `apps-combobox`, `apps-menu`, and `apps-tooltip` remain in the output and progressively enhance their semantic child markup.
+Place `<apps-ui-assets />` once in the `<head>` of the shared layout. In a view or page, wrap the content in `apps-scope` to apply the scoped styles.
 
-`<apps-ui-assets />` appends content hashes by default. Set `AppsUiOptions.Version` only when an external deployment pipeline provides an immutable asset version.
+```razor
+<form method="get" class="apps-scope apps-stack">
+    <apps-field as="label">
+        <span class="apps-label">Search customers</span>
+        <input class="apps-input" type="search" name="query" />
+    </apps-field>
+    <apps-button type="submit">Search</apps-button>
+</form>
+```
 
-Register a Razor-rendered MCP App with the official MCP Apps extension:
+The Tag Helpers render a native label and submit button. Submitting the form sends `query` to the current page even with JavaScript disabled. Use `<apps-ui-assets markdown="true" />` when a view also renders `<apps-markdown>`.
+
+If the form is unstyled, check that the rendered page links to `/_content/Incursa.Apps.UI.AspNetCore/apps-ui/apps-ui.css` and that the request returns CSS. Local assets use content hashes by default. Set `AppsUiOptions.Version` only for an externally managed immutable asset version.
+
+## Render a Razor view in an MCP App
+
+For an HTTP server, also install `ModelContextProtocol.AspNetCore` at the version matching the MCP SDK dependency. Import `ModelContextProtocol.Extensions.Apps` alongside `Incursa.Apps.UI.AspNetCore`. Register this resource after the MVC and Apps UI services and before building the application.
 
 ```csharp
 builder.Services.AddMcpServer()
-    .WithHttpTransport()
+    .WithHttpTransport(options => options.Stateless = true)
     .WithMcpApps()
     .WithRazorMcpApp(new()
     {
@@ -45,10 +60,15 @@ builder.Services.AddMcpServer()
     });
 ```
 
-The renderer does not add authentication data, cookies, or credentials to generated HTML. Host bridge code remains the application’s responsibility and should use the official MCP Apps browser SDK directly.
+Map the endpoint with `app.MapMcp("/mcp")` before `app.Run()`. Create the view with `@{ Layout = null; }` because the renderer supplies the document shell. The SDK marks MCP Apps APIs as experimental (`MCPEXP003`).
 
-Licensed under Apache-2.0. See the included `LICENSE` and `NOTICE` files.
+Inline mode embeds the packaged stylesheet and UI module. Supply the application's browser bridge through `InlineScriptPaths` and keep credentials out of resource HTML. The host application owns authentication and authorization. For hosts that permit linked assets, `RazorMcpAppAssetMode.Linked` uses the same base path, version and inclusion settings as the layout helper.
 
-## Linked MCP resources
+## Examples and support
 
-`RazorMcpAppAssetMode.Linked` uses the same encoded `AssetBasePath`, `IncludeStyles` and `IncludeScript` settings as `<apps-ui-assets>`. Set `Version` to override the local file hash. Inline mode reads local assets directly and includes both bundles regardless of the linked inclusion switches.
+- [Component examples and events](https://github.com/incursa/apps-ui/blob/main/docs/developer-experience.md)
+- [MCP integration guide](https://github.com/incursa/apps-ui/blob/main/docs/mcp-integration.md) and [working showcase](https://github.com/incursa/apps-ui/tree/main/samples/Incursa.Apps.UI.Showcase)
+- [Local package verification](https://github.com/incursa/apps-ui/blob/main/docs/package-consumption.md)
+- [Report an issue](https://github.com/incursa/apps-ui/issues) or [report a security concern privately](https://github.com/incursa/apps-ui/blob/main/SECURITY.md)
+
+Incursa Apps UI is [Apache-2.0 licensed](https://github.com/incursa/apps-ui/blob/main/LICENSE). The package includes `LICENSE`, `NOTICE` and the third-party license texts alongside the Markdown bundle.

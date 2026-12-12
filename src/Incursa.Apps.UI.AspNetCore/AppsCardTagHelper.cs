@@ -16,14 +16,17 @@ namespace Incursa.Apps.UI.AspNetCore;
 
 using Microsoft.AspNetCore.Razor.TagHelpers;
 
+/// <summary>Groups related content in a styled container.</summary>
 [HtmlTargetElement("apps-card")]
 public sealed class AppsCardTagHelper : TagHelper
 {
     private static readonly HashSet<string> AllowedElements = new(StringComparer.OrdinalIgnoreCase) { "div", "section", "article", "aside" };
 
+    /// <summary>Gets or sets the element selected by the <c>as</c> attribute. Use div (default), article, section or aside.</summary>
     [HtmlAttributeName("as")]
     public string Element { get; set; } = "div";
 
+    /// <inheritdoc/>
     public override void Process(TagHelperContext context, TagHelperOutput output)
     {
         if (!AllowedElements.Contains(Element))
