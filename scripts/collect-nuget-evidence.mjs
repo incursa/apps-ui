@@ -36,14 +36,16 @@ async function verifyPackageContents(metadata, archive) {
   assert.equal(metadata.querySelector("repository")?.getAttribute("url"), repository);
   assert.equal(field("license"), "Apache-2.0");
   assert.equal(metadata.querySelector("license").getAttribute("type"), "expression");
-  assert.equal(field("icon"), "package-icon.png");
+  assert.equal(field("icon"), "icon.png");
+  assert.equal(archive.getEntries().filter(entry => entry.entryName.toLowerCase() === "icon.png").length,
+    1, "Expected exactly one icon.png at the package root.");
   assert.equal(field("readme"), "README.md");
   assert.match(field("title"), /ASP\.NET Core/);
   assert.match(field("description"), /Razor/);
   assert.match(field("tags"), /\bmcp-apps\b/);
 
   const files = {
-    "package-icon.png": "assets/package-icon.png",
+    "icon.png": `src/${packageId}/NuGet/icon.png`,
     "README.md": `src/${packageId}/README.md`,
     LICENSE: "LICENSE",
     NOTICE: "packages/apps-ui/NOTICE",
