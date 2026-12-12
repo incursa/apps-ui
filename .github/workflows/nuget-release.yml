@@ -1,4 +1,4 @@
-name: Build and publish public packages
+name: Validate and request signed NuGet packages
 
 on:
   pull_request:
@@ -45,8 +45,17 @@ jobs:
         shell: bash
         env:
           REQUESTED_VERSION: ${{ inputs.package_version }}
+          SIGN_ONLY: ${{ inputs.sign_only }}
+          PROMOTION: ${{ inputs.request_signed_promotion }}
+          SIGNED_ONLY: ${{ vars.SIGNED_RELEASES_ONLY }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            if [[ "$GITHUB_REF" != refs/heads/main || "$GITHUB_REF_PROTECTED" != true ||
+                  "$GITHUB_RUN_ATTEMPT" != 1 || "$SIGNED_ONLY" != true ||
+                  ( "$SIGN_ONLY:$PROMOTION" != true:false && "$SIGN_ONLY:$PROMOTION" != false:true ) ]]; then
+              echo "Choose exactly one signing mode on a fresh protected main dispatch with signed releases enabled." >&2
+              exit 1
+            fi
             version="$REQUESTED_VERSION"
           else
             version="$(sed -nE 's|^[[:space:]]*<Version>([^<]+)</Version>[[:space:]]*$|\1|p' \
@@ -120,6 +129,7 @@ jobs:
 
       - name: Check release policy fixtures
         run: |
+          python3 -I -B scripts/test-signing-handoff.py
           node --test scripts/verify-release.test.mjs
           bash scripts/test-published-package.sh
 
@@ -234,127 +244,11 @@ jobs:
           PUBLISH: ${{ steps.check_published.outputs.publish }}
         run: node scripts/verify-release.mjs
 
-  publish_nuget_org:
-    if: inputs.sign_only != true && inputs.request_signed_promotion != true && vars.SIGNED_RELEASES_ONLY != 'true' && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
-    needs: validate
-    runs-on: ubuntu-latest
-    environment: public-nuget-publish
-    permissions:
-      actions: read
-      contents: read
-      id-token: write
-    env:
-      PACKAGE_VERSION: ${{ needs.validate.outputs.package_version }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-
-      - name: Download immutable package
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: ${{ needs.validate.outputs.artifact_name }}
-          path: release
-
-      - name: Validate release manifest and package allowlist
-        shell: bash
-        run: |
-          file="$PACKAGE_ID.$PACKAGE_VERSION.nupkg"
-          shopt -s nullglob dotglob
-          files=(release/*)
-          if [[ "${#files[@]}" != 2 || ! -f "release/$file" || ! -f release/release-manifest.json ]]; then
-            echo "Expected the allowlisted package and release manifest." >&2
-            exit 1
-          fi
-
-          checksum="$(sha256sum "release/$file" | cut -d ' ' -f 1)"
-          jq -e --arg repo "$GITHUB_REPOSITORY" --arg commit "$GITHUB_SHA" \
-            --arg id "$PACKAGE_ID" --arg version "$PACKAGE_VERSION" --arg file "$file" --arg sha "$checksum" \
-            'def nonempty: type == "string" and length > 0;
-             def has_frameworks: type == "object" and keys == ["net10.0", "net8.0"];
-             def content_hash: type == "string" and test("^[A-Za-z0-9+/]{86}==$");
-             .schemaVersion == 2 and .artifactKind == "nuget-packages" and
-             .sourceRepository == $repo and .sourceCommitSha == $commit and .releaseVersion == $version and
-             .feed == "https://api.nuget.org/v3/index.json" and
-             .artifacts == [{ file: $file, sha256: $sha, metadata: { packageId: $id, packageVersion: $version } }] and
-             (.dependencyGroups | has_frameworks and all(.[]; type == "array" and
-               all(.[]; (.id | nonempty) and (.version | nonempty)))) and
-             (.resolvedDependencyGraph | has_frameworks and all(.[]; type == "object" and
-               (.[$id] | .type == "Direct" and .resolved == $version) and
-               all(.[]; (.resolved | nonempty) and (.contentHash | content_hash))))' \
-            release/release-manifest.json >/dev/null || {
-              echo "Release manifest has invalid source, package identity, SHA-256, feed, or dependency evidence." >&2
-              exit 1
-            }
-
-      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
-        env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
-        with:
-          dotnet-version: 10.0.x
-
-      - name: Check whether the package is already published
-        id: check_published
-        shell: bash
-        run: bash scripts/verify-published-package.sh check "release/$PACKAGE_ID.$PACKAGE_VERSION.nupkg" "$PACKAGE_ID" "$PACKAGE_VERSION"
-
-      - name: Check release ordering and tag compatibility
-        env:
-          PUBLISH: ${{ steps.check_published.outputs.publish }}
-        run: node scripts/verify-release.mjs
-
-      - name: Request short-lived nuget.org API key
-        if: steps.check_published.outputs.publish == 'true'
-        id: nuget_login
-        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
-        with:
-          user: McAravey
-
-      - name: Publish the validated package to nuget.org
-        if: steps.check_published.outputs.publish == 'true'
-        shell: bash
-        env:
-          NUGET_API_KEY: ${{ steps.nuget_login.outputs.NUGET_API_KEY }}
-        run: |
-          dotnet nuget push "release/$PACKAGE_ID.$PACKAGE_VERSION.nupkg" \
-            --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --no-symbols --skip-duplicate
-
-      - name: Verify signature and payload on nuget.org
-        if: steps.check_published.outputs.publish == 'true'
-        shell: bash
-        run: bash scripts/verify-published-package.sh wait "release/$PACKAGE_ID.$PACKAGE_VERSION.nupkg" "$PACKAGE_ID" "$PACKAGE_VERSION"
-
-  tag_release:
-    if: inputs.sign_only != true && inputs.request_signed_promotion != true && vars.SIGNED_RELEASES_ONLY != 'true' && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
-    needs: [validate, publish_nuget_org]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
-
-      - name: Tag the published source
-        shell: bash
-        env:
-          PACKAGE_VERSION: ${{ needs.validate.outputs.package_version }}
-        run: |
-          tag="v$PACKAGE_VERSION"
-          if git rev-parse --verify "refs/tags/$tag" >/dev/null 2>&1; then
-            if [[ "$(git cat-file -t "refs/tags/$tag")" != tag ||
-                  "$(git rev-list -n 1 "refs/tags/$tag")" != "$GITHUB_SHA" ]]; then
-              echo "Existing tag $tag is not an annotated tag for the released commit." >&2
-              exit 1
-            fi
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$tag" -m "Release $tag" "$GITHUB_SHA"
-          git push origin "refs/tags/$tag"
-
   construct-nuget:
+    outputs:
+      profile: ${{ steps.guard.outputs.profile }}
+      mode: ${{ steps.guard.outputs.mode }}
+      destination: ${{ steps.guard.outputs.destination }}
     if: >-
       github.event_name == 'workflow_dispatch' && (inputs.sign_only || inputs.request_signed_promotion) &&
       github.repository_id == '1483752219' && github.ref == 'refs/heads/main' &&
@@ -374,6 +268,9 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/signing
+      # Reviewed policy source revision c0f27d3719254a96d5efc06b706eee3996e7f062
+      - name: Verify reviewed signing policy files
+        run: sha256sum --strict --check .github/signing/producer-guard.sha256
       - name: Bind the qualified payloads to this run
         env:
           GH_TOKEN: ${{ github.token }}
@@ -399,19 +296,31 @@ jobs:
         with:
           subject-name: ${{ env.CANDIDATE }}.zip
           subject-digest: sha256:${{ steps.request.outputs.artifact-digest }}
+      - name: Verify the uploaded candidate against the embedded signing profile
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNED_ONLY: ${{ vars.SIGNED_RELEASES_ONLY }}
+          SOURCE_ARTIFACT: ${{ steps.request.outputs.artifact-id }}
+          SOURCE_DIGEST: ${{ steps.request.outputs.artifact-digest }}
+        run: python3 -I .github/signing/producer_guard.py candidate
       - name: Record operator handoff after attestation
         env:
+          PROFILE: ${{ steps.guard.outputs.profile }}
+          DESTINATION: ${{ steps.guard.outputs.destination }}
+          MODE: ${{ steps.guard.outputs.mode }}
           ARTIFACT_ID: ${{ steps.request.outputs.artifact-id }}
           DIGEST: ${{ steps.request.outputs.artifact-digest }}
         run: |
           set -euo pipefail
+          [[ "$PROFILE" == nuget-inside-out-v1 ]]
+          [[ "$MODE:$DESTINATION" == sign-only:sign-only || "$MODE:$DESTINATION" == request-signed-promotion:public ]]
           [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
           {
             echo '### Signing candidate'
             echo 'Wait for the entire run, including any promotion approval, to succeed before submission.'
-            jq -r '"Destination: " + (.artifactMetadata.publicationDestination // "sign-only")' "$RUNNER_TEMP/candidate/release-manifest.json"
-            destination=$(jq -er '.artifactMetadata.publicationDestination // "sign-only"' "$RUNNER_TEMP/candidate/release-manifest.json")
-            jq -cn --arg source_repository "$GITHUB_REPOSITORY" --arg destination "$destination" \
+            printf 'Required profile: %s\nDestination: %s\n' "$PROFILE" "$DESTINATION"
+            jq -cn --arg source_repository "$GITHUB_REPOSITORY" --arg destination "$DESTINATION" \
               --arg source_run "$GITHUB_RUN_ID" --arg source_attempt "$GITHUB_RUN_ATTEMPT" \
               --arg source_artifact "$ARTIFACT_ID" --arg source_digest "$DIGEST" \
               '{$source_repository,$source_run,$source_attempt,$source_artifact,$source_digest,$destination}'
@@ -419,7 +328,11 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   approve-signed-promotion:
-    if: inputs.request_signed_promotion && !inputs.sign_only
+    if: >-
+      inputs.request_signed_promotion && !inputs.sign_only &&
+      needs.construct-nuget.outputs.mode == 'request-signed-promotion' &&
+      needs.construct-nuget.outputs.destination == 'public' &&
+      needs.construct-nuget.outputs.profile == 'nuget-inside-out-v1'
     needs: construct-nuget
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -427,4 +340,4 @@ jobs:
     environment: public-nuget-publish
     steps:
       - name: Confirm approval of the attested candidate
-        run: echo 'Approved for separate public NuGet promotion review. No publication occurs in this run.'
+        run: echo 'Candidate approved for separate review. Central verification of the signed assemblies, package and final evidence is required before publication.'

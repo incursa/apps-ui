@@ -36,4 +36,4 @@ Contributions are licensed under Apache-2.0 under Section 5 of the [Apache Licen
 
 ## NuGet releases
 
-Maintainers dispatch **Build and publish public packages** from `main` with an explicit stable `package_version` in `x.y.z` form. After a required reviewer approves the `public-nuget-publish` job, the workflow uses nuget.org trusted publishing to release the Razor library, verifies the published package, and tags the source as `v<version>`. Keep `@incursa/apps-ui` marked `"private": true`. [Publication readiness](docs/publication-readiness.md)
+Maintainers dispatch **Validate and request signed NuGet packages** from protected `main` with a stable `package_version` in `x.y.z` form. Choose exactly one of `sign_only` or `request_signed_promotion`. The producer validates and attests the candidate. Only the separate signing and promotion process can authorize a public release. Keep `@incursa/apps-ui` marked `"private": true`. See [publication readiness](docs/publication-readiness.md) for the required evidence and approvals.

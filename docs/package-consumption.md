@@ -63,7 +63,7 @@ The NuGet consumer checks also compare the embedded icon, README, license and no
 
 ## Confirm artifact identity and release status
 
-The **Build and publish public packages** workflow uploads `apps-ui-packages-<version>` with the original NuGet package and `release-manifest.json`. Check the manifest's source repository, commit SHA, release version, and package metadata. Compare the SHA-256 digest of the workflow's package with its manifest entry. Nuget.org signs the published archive, which changes its archive digest. The workflow verifies the published signature and compares the package contents after signing. [Release workflow](../.github/workflows/nuget-release.yml)
+The [release workflow](../.github/workflows/nuget-release.yml) uploads `apps-ui-packages-<version>` with the unsigned build and `release-manifest.json`. Check the source repository, commit SHA, release version, package identity and SHA-256 against that build. An attested signing request is still an unsigned input. Signing the assemblies, signing the package and adding the nuget.org repository countersignature can each change its digest. Use the [final release evidence](publication-readiness.md#owner-only-release-steps) to reconcile these stages before treating a version as published.
 
 Use `sha256sum` on systems that provide it or `Get-FileHash -Algorithm SHA256` in PowerShell. Inspect the NuGet archive and its embedded `.nuspec` to confirm the package ID, version, and contents.
 
