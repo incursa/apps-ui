@@ -181,6 +181,26 @@ describe("apps ui custom elements", () => {
       expect(detail.hidden).toBe(id === "db");
     }
   });
+  it("keeps chained details with their record and handles a nested toggle once", async () => {
+    document.body.innerHTML = `<apps-sortable-table><apps-expandable-table><table>
+      <thead><tr><th data-sort="name">Name</th></tr></thead><tbody>
+      <tr id="z"><td>Z<button data-row-toggle aria-controls="child"></button></td></tr>
+      <tr id="child"><td><button data-row-toggle aria-controls="grandchild"></button></td></tr>
+      <tr id="grandchild"><td><apps-expandable-table><table><tbody>
+        <tr><td><button id="toggle" data-row-toggle aria-controls="inner"></button></td></tr>
+        <tr id="inner" hidden><td>Detail</td></tr>
+      </tbody></table></apps-expandable-table></td></tr>
+      <tr id="a"><td>A</td></tr></tbody></table></apps-expandable-table></apps-sortable-table>`;
+    await Promise.resolve();
+    const toggles: unknown[] = [];
+    const table = document.querySelector("apps-sortable-table")!;
+    table.addEventListener("apps-row-toggle", event => toggles.push(event.detail));
+    table.querySelector<HTMLElement>("#toggle")!.click();
+    expect(toggles).toEqual([{ id: "inner", expanded: true }]);
+    table.querySelector<HTMLElement>("[data-sort]")!.click();
+    expect([...table.querySelectorAll("table > tbody > tr")].map(row => row.id)).toEqual(["a", "z", "child", "grandchild", "", "inner"]);
+    expect(table.querySelector<HTMLElement>("#inner")!.hidden).toBe(false);
+  });
   it("separates editable queries, active options and committed choices", async () => {
     document.body.innerHTML = `<apps-combobox><input><div role="listbox">
       <div role="option" id="a">Alpha</div><div role="option" id="b">Beta</div>
@@ -194,6 +214,14 @@ describe("apps ui custom elements", () => {
     key("ArrowUp");
     expect(input.getAttribute("aria-activedescendant")).toBe("c");
     expect(input.dataset.value).toBeUndefined();
+    const combo = document.querySelector("apps-combobox")!;
+    combo.remove();
+    document.body.append(combo);
+    await Promise.resolve();
+    expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+    key("Enter");
+    expect(changes).toEqual([]);
+    key("ArrowUp");
     key("Enter");
     expect(input.dataset.value).toBe("3");
     edit("a");

@@ -186,8 +186,9 @@ class AppsSortableTableElement extends HTMLElement {
     const rows = Array.from(body.querySelectorAll<HTMLTableRowElement>(":scope > tr"));
     const byId = new Map(rows.filter(row => row.id).map(row => [row.id, row]));
     const details = new Set<HTMLTableRowElement>();
-    const records = rows.map(row => {
-      const group = [row];
+    const children = new Map<HTMLTableRowElement, HTMLTableRowElement[]>();
+    for (const row of rows) {
+      const group: HTMLTableRowElement[] = [];
       for (const trigger of row.querySelectorAll("[data-row-toggle][aria-controls]")) {
         if (trigger.closest("tr") !== row) continue;
         const detail = byId.get(trigger.getAttribute("aria-controls")!);
@@ -196,16 +197,34 @@ class AppsSortableTableElement extends HTMLElement {
           group.push(detail);
         }
       }
-      const cell = row.querySelectorAll<HTMLElement>(":scope > td, :scope > th")[index]?.cloneNode(true) as HTMLElement | undefined;
-      cell?.querySelectorAll("table").forEach(nested => nested.remove());
-      return { group, value: cell?.textContent?.trim() ?? "" };
-    }).filter(record => !details.has(record.group[0]));
+      if (group.length) children.set(row, group.reverse());
+    }
+    const records = rows.filter(row => !details.has(row)).map(row => {
+      const cell = row.querySelectorAll<HTMLElement>(":scope > td, :scope > th")[index];
+      let value = "";
+      if (cell) {
+        const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+        for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+          if (text.parentElement?.closest("table") === table) value += text.textContent;
+        }
+      }
+      return { row, value: value.trim() };
+    });
     records.sort((a, b) => {
       const result = header.dataset.type === "number" ? Number(a.value) - Number(b.value)
         : a.value.localeCompare(b.value, undefined, { numeric: true, sensitivity: "base" });
       return direction === "ascending" ? result : -result;
     });
-    for (const record of records) body.append(...record.group);
+    // Each detail has one owner. Move its whole subtree before the next record.
+    for (const record of records) {
+      const pending = [record.row];
+      while (pending.length) {
+        const row = pending.pop()!;
+        body.append(row);
+        const group = children.get(row);
+        if (group) pending.push(...group);
+      }
+    }
     this.dispatchEvent(new CustomEvent("apps-sort-change", { bubbles: true, detail: { key: header.dataset.sort, direction } }));
   };
 }
@@ -370,6 +389,7 @@ class AppsComboboxElement extends HTMLElement {
     document.addEventListener("click", this.onDocumentClick);
   }
   disconnectedCallback(): void {
+    this.close();
     this.input?.removeEventListener("input", this.onInput);
     this.input?.removeEventListener("keydown", this.onKeyDown);
     this.listbox?.removeEventListener("click", this.onClick);
@@ -495,18 +515,22 @@ class AppsTagInputElement extends HTMLElement {
 class AppsExpandableTableElement extends HTMLElement {
   connectedCallback(): void {
     this.addEventListener("click", this.onClick);
+    queueMicrotask(() => { if (this.isConnected) this.sync(); });
+  }
+  private sync(): void {
     for (const trigger of this.querySelectorAll<HTMLElement>("[data-row-toggle][aria-controls]")) {
+      if (trigger.closest("apps-expandable-table") !== this) continue;
       const row = document.getElementById(trigger.getAttribute("aria-controls") ?? "");
-      trigger.setAttribute("aria-expanded", String(row ? !row.hidden : false));
+      trigger.setAttribute("aria-expanded", String(row?.closest("apps-expandable-table") === this && !row.hidden));
     }
   }
   disconnectedCallback(): void { this.removeEventListener("click", this.onClick); }
   private onClick = (event: Event): void => {
     const trigger = (event.target as Element).closest<HTMLElement>("[data-row-toggle][aria-controls]");
-    if (!trigger || !this.contains(trigger)) return;
+    if (trigger?.closest("apps-expandable-table") !== this) return;
     const id = trigger.getAttribute("aria-controls") ?? "";
     const row = document.getElementById(id);
-    if (!row || !this.contains(row)) return;
+    if (row?.closest("apps-expandable-table") !== this) return;
     row.hidden = !row.hidden;
     trigger.setAttribute("aria-expanded", String(!row.hidden));
     this.dispatchEvent(new CustomEvent<AppsRowToggleDetail>("apps-row-toggle", { bubbles: true, detail: { id, expanded: !row.hidden } }));
