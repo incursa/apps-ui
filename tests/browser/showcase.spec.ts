@@ -276,15 +276,29 @@ test("native submitters forward validation, labels and per-button overrides", as
   await alt.click();
   await expect(page.locator("body")).toHaveAttribute("data-result", "/draft get");
   await page.locator("#alt").evaluate(host => {
-    for (const name of ["formaction", "formmethod", "formenctype", "formtarget", "formnovalidate", "aria-labelledby"]) host.removeAttribute(name);
+    host.setAttribute("formaction", "/revised");
+    host.setAttribute("formmethod", "post");
+    host.setAttribute("formenctype", "multipart/form-data");
+    host.setAttribute("formtarget", "_self");
     host.setAttribute("disabled", "");
     host.click();
   });
   await expect(alt).toBeDisabled();
-  await expect(alt).toHaveAccessibleName("Save");
-  await page.locator("#alt").evaluate(host => host.removeAttribute("disabled"));
-  await alt.click();
   await expect(page.locator("body")).toHaveAttribute("data-result", "/draft get");
+  await page.locator("#alt").evaluate(host => host.removeAttribute("disabled"));
+  await expect(alt).toHaveAttribute("formenctype", "multipart/form-data");
+  await expect(alt).toHaveAttribute("formtarget", "_self");
+  await alt.click();
+  await expect(page.locator("body")).toHaveAttribute("data-result", "/revised post");
+  await page.locator("#alt").evaluate(host => {
+    for (const name of ["formaction", "formmethod", "formenctype", "formtarget", "formnovalidate", "aria-labelledby"]) host.removeAttribute(name);
+  });
+  for (const name of ["formaction", "formmethod", "formenctype", "formtarget", "formnovalidate", "aria-labelledby"]) {
+    await expect(alt).not.toHaveAttribute(name);
+  }
+  await expect(alt).toHaveAccessibleName("Save");
+  await alt.click();
+  await expect(page.locator("body")).toHaveAttribute("data-result", "/revised post");
   await page.locator("input").fill("ready");
   await alt.click();
   await expect(page.locator("body")).toHaveAttribute("data-result", "/default post");
@@ -293,7 +307,7 @@ test("native submitters forward validation, labels and per-button overrides", as
 test("menu and tooltip relationships survive trigger edits", async ({ page }) => {
   await page.goto("/");
   await page.locator("body").evaluate(body => {
-    body.innerHTML = `<span id="hint">Hint</span><apps-tooltip id="tip" for="trigger">More</apps-tooltip>
+    body.innerHTML = `<span id="hint">Hint</span><span id="alt-hint">Another hint</span><apps-tooltip id="tip" for="trigger">More</apps-tooltip>
       <apps-menu><apps-button id="trigger" aria-describedby="hint" data-apps-menu-trigger>Open</apps-button>
       <div role="menu" id="actions"><button role="menuitem">Item</button></div></apps-menu>`;
   });
@@ -312,8 +326,11 @@ test("menu and tooltip relationships survive trigger edits", async ({ page }) =>
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await page.locator("#trigger").evaluate(host => host.setAttribute("aria-describedby", "alt-hint"));
+  await expect(trigger).toHaveAccessibleDescription(/Another hint/);
+  expect((await trigger.getAttribute("aria-describedby"))?.split(" ").sort()).toEqual(["alt-hint", "tip"]);
   await page.locator("#tip").evaluate(tip => tip.remove());
-  await expect(trigger).toHaveAttribute("aria-describedby", "hint");
+  await expect(trigger).toHaveAttribute("aria-describedby", "alt-hint");
 });
 
 test("editing a combobox clears stale selection and active descendants", async ({ page }) => {
