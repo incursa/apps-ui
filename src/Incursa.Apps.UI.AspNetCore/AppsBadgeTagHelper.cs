@@ -16,12 +16,17 @@ namespace Incursa.Apps.UI.AspNetCore;
 
 using Microsoft.AspNetCore.Razor.TagHelpers;
 
+/// <summary>Renders a short label as a styled span.</summary>
 [HtmlTargetElement("apps-badge")]
 public sealed class AppsBadgeTagHelper : TagHelper
 {
+    /// <summary>Gets or sets the optional color tone.</summary>
     public string? Tone { get; set; }
+
+    /// <summary>Gets or sets the optional size token.</summary>
     public string? Size { get; set; }
 
+    /// <inheritdoc/>
     public override void Process(TagHelperContext context, TagHelperOutput output)
     {
         output.TagName = "span";

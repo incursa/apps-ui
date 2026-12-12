@@ -17,5 +17,6 @@ namespace Incursa.Apps.UI.AspNetCore;
 /// <summary>Renders an MVC or Razor view to a self-contained MCP App HTML document.</summary>
 public interface IRazorMcpAppRenderer
 {
+    /// <summary>Renders the named view with the supplied model and document options. Disable the view layout to avoid nesting HTML documents.</summary>
     Task<string> RenderAsync(string viewName, object? model = null, RazorMcpAppRenderOptions? options = null, CancellationToken cancellationToken = default);
 }

@@ -17,8 +17,10 @@ namespace Incursa.Apps.UI.AspNetCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
+/// <summary>Registers Incursa Apps UI services for ASP.NET Core.</summary>
 public static class ServiceCollectionExtensions
 {
+    /// <summary>Registers asset options and a scoped <see cref="IRazorMcpAppRenderer"/>. Register MVC views or Razor Pages separately.</summary>
     public static IServiceCollection AddIncursaAppsUi(this IServiceCollection services, Action<AppsUiOptions>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(services);

@@ -15,7 +15,7 @@ The browser package has no React dependency. Semantic HTML is the public surface
 
 ## Installation
 
-Install the published Razor Class Library from nuget.org. See [release identity and provenance](docs/publication-readiness.md#release-identity-and-provenance).
+Install the [Razor Class Library from nuget.org](https://www.nuget.org/packages/Incursa.Apps.UI.AspNetCore) in an ASP.NET Core project targeting .NET 8 or .NET 10. Follow the [MVC and Razor Pages setup guide](src/Incursa.Apps.UI.AspNetCore/README.md) to render a styled form using the bundled assets. See [release identity and provenance](docs/publication-readiness.md#release-identity-and-provenance).
 
 ```sh
 dotnet add package Incursa.Apps.UI.AspNetCore
@@ -74,11 +74,16 @@ Ordinary HTML can use the same declarative names after importing the browser pac
 
 The button component upgrades to a real light-DOM `<button>`, preserving form submission, focus, attributes, and bubbling events. Interactive composites use standard DOM events rather than a component framework. Use the equivalent `.apps-card` and `.apps-btn` classes when the page must remain fully functional without JavaScript.
 
-## MCP App vertical slice
+## Serve a Razor view as an MCP App
 
 The showcase registers Razor views as `text/html;profile=mcp-app` resources through `ModelContextProtocol.Extensions.Apps` 2.4.1. CSS, the UI runtime, and the official MCP Apps browser bridge bundle are inlined into the resource document by default, so sandbox rendering does not depend on ordinary site navigation or session cookies.
 
+For HTTP hosting, add the matching `ModelContextProtocol.AspNetCore` package, supply your browser bridge at `wwwroot/js/my-mcp-app.js`, and map `app.MapMcp("/mcp")` before starting the application.
+
 ```csharp
+using Incursa.Apps.UI.AspNetCore;
+using ModelContextProtocol.Extensions.Apps;
+
 builder.Services.AddControllersWithViews();
 builder.Services.AddIncursaAppsUi();
 

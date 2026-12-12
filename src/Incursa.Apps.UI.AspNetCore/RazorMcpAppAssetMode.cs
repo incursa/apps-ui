@@ -14,9 +14,15 @@
 
 namespace Incursa.Apps.UI.AspNetCore;
 
+/// <summary>Selects how browser assets are included in a rendered MCP App document.</summary>
 public enum RazorMcpAppAssetMode
 {
+    /// <summary>Embed the local stylesheet, main module and any additional scripts in the document.</summary>
     Inline,
+
+    /// <summary>Link the stylesheet and main module according to the configured asset options.</summary>
     Linked,
+
+    /// <summary>Leave asset inclusion to the view or its host.</summary>
     None,
 }

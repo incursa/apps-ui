@@ -20,6 +20,7 @@ using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.AspNetCore.Razor.TagHelpers;
 using Microsoft.Extensions.Options;
 
+/// <summary>Adds versioned stylesheet and module links to the layout where <c>&lt;apps-ui-assets /&gt;</c> appears.</summary>
 [HtmlTargetElement("apps-ui-assets")]
 public sealed class AppsUiAssetsTagHelper(
     IOptions<AppsUiOptions> options,
@@ -28,6 +29,7 @@ public sealed class AppsUiAssetsTagHelper(
     /// <summary>Gets or sets a value indicating whether to include the optional Markdown renderer.</summary>
     public bool Markdown { get; set; }
 
+    /// <inheritdoc/>
     public override void Process(TagHelperContext context, TagHelperOutput output)
     {
         output.TagName = null;

@@ -16,12 +16,17 @@ namespace Incursa.Apps.UI.AspNetCore;
 
 using Microsoft.AspNetCore.Razor.TagHelpers;
 
+/// <summary>Renders an alert or status message in a native div.</summary>
 [HtmlTargetElement("apps-alert")]
 public sealed class AppsAlertTagHelper : TagHelper
 {
+    /// <summary>Gets or sets the message tone. The default is <c>info</c>.</summary>
     public string Tone { get; set; } = "info";
+
+    /// <summary>Gets or sets the ARIA role. By default, danger uses alert and other tones use status.</summary>
     public string? Role { get; set; }
 
+    /// <inheritdoc/>
     public override void Process(TagHelperContext context, TagHelperOutput output)
     {
         output.TagName = "div";
