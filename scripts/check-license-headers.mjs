@@ -30,6 +30,8 @@ const generatedDirectories = [
 ];
 
 function isExcluded(path) {
+  // Keep the generated brand tokens byte-identical to the shared palette.
+  if (path === "samples/Incursa.Apps.UI.Showcase/wwwroot/brand/tokens.css") return true;
   return path.split("/").some(part => ignoredDirectories.has(part) || part.endsWith("-snapshots")) ||
     generatedDirectories.some(directory => path === directory || path.startsWith(directory + "/"));
 }

@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./samples/Incursa.Apps.UI.Showcase/wwwroot/brand/incursa-white.svg">
+  <img src="./samples/Incursa.Apps.UI.Showcase/wwwroot/brand/incursa-primary.svg" alt="Incursa" width="280">
+</picture>
+
 # Incursa Apps UI
 
 Incursa Apps UI is a framework-independent design-system implementation for ordinary HTML, Razor Pages, MVC views, and sandboxed MCP Apps. It provides a browser package (`@incursa/apps-ui`), a Razor Class Library (`Incursa.Apps.UI.AspNetCore`), and a working ASP.NET Core showcase/MCP server.

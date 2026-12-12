@@ -20,10 +20,30 @@ limitations under the License.
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>@ViewData["Title"] · Incursa Apps UI</title>
+  <link rel="icon" href="~/favicon.ico" sizes="any" />
+  <link rel="icon" href="~/favicon-96.png" type="image/png" sizes="96x96" />
+  <link rel="icon" href="~/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="~/apple-touch-icon.png" sizes="180x180" />
+  <link rel="mask-icon" href="~/safari-pinned-tab.svg" color="#2B2E69" />
+  <meta name="theme-color" content="#2B2E69" />
   <apps-ui-assets markdown="@includeMarkdown" />
+  <link rel="stylesheet" href="~/brand/tokens.css" asp-append-version="true" />
+  <link rel="stylesheet" href="~/brand/showcase.css" asp-append-version="true" />
   <script type="module" src="~/js/showcase.js"></script>
 </head>
 <body class="apps-scope">
-  <header class="apps-panel"><nav class="apps-toolbar" aria-label="Primary"><a class="apps-btn" data-variant="ghost" asp-controller="Home" asp-action="Index">Apps UI</a><div class="apps-cluster"><a asp-action="Gallery">Gallery</a><button class="apps-btn" data-variant="secondary" type="button" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark'">Theme</button></div></nav></header>
+  <header class="showcase-header">
+    <nav class="apps-toolbar" aria-label="Primary">
+      <a class="showcase-home" asp-controller="Home" asp-action="Index" aria-label="Incursa Apps UI">
+        <img class="showcase-primary" src="~/brand/incursa-primary.svg" alt="" />
+        <img class="showcase-reversed" src="~/brand/incursa-white.svg" alt="" />
+        <span>Apps UI</span>
+      </a>
+      <div class="apps-cluster">
+        <a asp-action="Gallery">Gallery</a>
+        <button class="apps-btn" data-variant="secondary" type="button" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark'">Theme</button>
+      </div>
+    </nav>
+  </header>
   <main class="apps-page">@RenderBody()</main><apps-toast-region></apps-toast-region>
 </body></html>

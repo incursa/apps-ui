@@ -170,6 +170,34 @@ test("embedded customer controls call the real tools and refresh through a sandb
   expect(browserErrors).toEqual([]);
 });
 
+test("invalid customer pages leave the last valid rows, editor and host selection intact", async ({ page, request }) => {
+  const { ui, browserErrors, paramsFor, replyOnce, notify } = await mountDashboard(page, request);
+  const edit = ui.getByRole("button", { name: "Edit Aster Works" });
+  await edit.click();
+  const name = ui.getByLabel("Name", { exact: true });
+  await expect(name).toHaveValue("Aster Works");
+  const item = { Id: "C-001", Name: "Wrong customer", Email: "wrong@example.test", Status: "Active" };
+  const refresh = () => notify({ method: "ui/notifications/tool-result", params: { content: [] } });
+  const alert = ui.getByRole("alert");
+  for (const pageData of [
+    { Page: 1, PageSize: 3, Total: 2, Items: [item, { ...item, Name: "Conflicting customer" }] },
+    { Page: 1, PageSize: 3, Total: 8, Items: [] },
+    { Page: 2, PageSize: 3, Total: 0, Items: [] },
+    { Page: 1, PageSize: 3, Total: 1, Items: [{ ...item, Id: "" }] }
+  ]) {
+    await replyOnce("tools/call", { result: { content: [], structuredContent: pageData } });
+    await refresh();
+    await expect(alert).toHaveText("The customer tool returned an unexpected result.");
+    await expect(edit).toBeEnabled();
+    await expect(name).toHaveValue("Aster Works");
+    await expect(ui.locator("[data-customer-stale]")).toBeEmpty();
+    await refresh();
+    await expect(alert).toBeHidden();
+  }
+  expect(await paramsFor("ui/update-model-context")).toEqual([selection("Aster Works", "C-001")]);
+  expect(browserErrors).toEqual([]);
+});
+
 test("selection replaces model context and Cancel edit clears it", async ({ page, request }) => {
   const { ui, browserErrors, paramsFor } = await mountDashboard(page, request);
   await ui.getByRole("button", { name: "Edit Aster Works" }).click();

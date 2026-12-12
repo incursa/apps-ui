@@ -17,6 +17,29 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
+test("the branded home link stays readable across themes and the site icons resolve", async ({ page }) => {
+  await page.goto("/Home/Gallery");
+  const home = page.getByRole("link", { name: "Incursa Apps UI", exact: true });
+  await expect(home).toBeVisible();
+  for (const variant of ["primary", "white"]) {
+    if (variant === "white") await page.getByRole("button", { name: "Theme", exact: true }).click();
+    const logo = home.locator("img:visible");
+    await expect(logo).toHaveCount(1);
+    await expect(logo).toHaveAttribute("src", `/brand/incursa-${variant}.svg`);
+    await expect.poll(() => logo.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  }
+  const icons = await page.locator('link[rel$="icon"]').evaluateAll(links =>
+    links.map(link => (link as HTMLLinkElement).href));
+  expect(icons).toHaveLength(5);
+  for (const url of icons) {
+    const response = await page.request.get(url);
+    expect(response.ok()).toBeTruthy();
+    expect(response.headers()["content-type"]).toMatch(/^image\//);
+  }
+  await home.click();
+  await expect(page.getByRole("heading", { name: "Business dashboard" })).toBeVisible();
+});
+
 test("dashboard search, sorting and pagination work without JavaScript", async ({ browser, baseURL, isMobile }) => {
   const context = await browser.newContext({ baseURL, javaScriptEnabled: false, viewport: isMobile ? { width: 412, height: 840 } : undefined });
   const page = await context.newPage();

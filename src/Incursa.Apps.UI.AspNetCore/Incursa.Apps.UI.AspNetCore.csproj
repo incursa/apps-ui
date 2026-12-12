@@ -5,7 +5,6 @@
     <Title>Incursa Apps UI for ASP.NET Core</Title>
     <Description>Build MVC views and Razor Pages with native HTML Tag Helpers, CSS and Web Components. Render Razor views as Model Context Protocol (MCP) App resources with bundled static web assets.</Description>
     <PackageTags>incursa;aspnetcore;razor;razor-pages;mvc;tag-helpers;web-components;static-web-assets;mcp;mcp-apps</PackageTags>
-    <PackageIcon>package-icon.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <NoWarn>$(NoWarn);MCPEXP003</NoWarn>
   </PropertyGroup>
@@ -18,8 +17,8 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />
-    <None Include="../../assets/package-icon.png" Pack="true" PackagePath="/" Link="package-icon.png" />
     <None Include="$(MSBuildThisFileDirectory)..\..\LICENSE" Pack="true" PackagePath="/" Link="LICENSE" />
     <None Include="..\..\packages\apps-ui\NOTICE" Pack="true" PackagePath="/" Link="NOTICE" />
   </ItemGroup>
+  <Import Project="NuGet/PackageIcon.props" />
 </Project>
