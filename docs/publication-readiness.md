@@ -38,7 +38,11 @@ Consumers install released versions of `Incursa.Apps.UI.AspNetCore` from nuget.o
 
 ## Release workflow
 
-- **Build and publish public packages** validates pull requests and pushes to `main`. Publishing to nuget.org and tagging require a manual dispatch from `main`. The `public-nuget-publish` environment requires a reviewer. Nuget.org trusted publishing exchanges a GitHub OIDC token for a short-lived API key and uses no stored publishing key. [Release workflow](../.github/workflows/nuget-release.yml) · [NuGet trusted publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)
+The [release workflow](../.github/workflows/nuget-release.yml) validates pull requests and pushes to `main`. It has no upload path to nuget.org and cannot create release tags. Signing requests require the first attempt of a manual dispatch from protected `main` with `SIGNED_RELEASES_ONLY=true`. A missing setting stops the request.
+
+The producer checks the reviewed guard and public profile against [their SHA-256 pins](../.github/signing/producer-guard.sha256). After attesting the archive, it downloads the exact artifact by ID and checks the repository, run, commit, digest, package identity, target assemblies and requested destination. The required profile is `nuget-inside-out-v1`. Its presence establishes candidate eligibility only. The separate signing service must independently verify the attestation and all required approvals.
+
+When refreshing the guard, copy the reviewed script and this repository's profile byte for byte from the same approved source revision. Review the pins together with the workflow. Run `python3 -I -B scripts/test-signing-handoff.py` with Python 3.11 or later and Bash to check the producer without contacting a feed or signing service.
 
 ## Release identity and provenance
 
@@ -48,7 +52,7 @@ The authoritative `0.1.0` is the nuget.org package built from commit `286f88768b
 
 To verify a release artifact, check `sourceRepository`, `sourceCommitSha`, `releaseVersion`, `feed`, and the package ID and version in `release-manifest.json`. Compute the original `.nupkg` SHA-256 and match it with `artifacts[].sha256`. Manifest schema version 2 also records `dependencyGroups` from the nuspec and `resolvedDependencyGraph` with versions, dependency edges, and content hashes from clean restores for `net8.0` and `net10.0`. To generate this dependency evidence for a local candidate, run `npm run --silent verify:nuget-package -- /path/to/candidate.nupkg` with .NET 10 and the repository npm dependencies installed. Use the filename produced by `dotnet pack`.
 
-The nuget.org repository signature changes the archive SHA-256. Run `dotnet nuget verify <downloaded.nupkg> --all` to verify the downloaded signature. Use `bash scripts/verify-published-package.sh check <original.nupkg> Incursa.Apps.UI.AspNetCore <version>` to verify the signature and compare the published package entries with the workflow artifact. The comparison excludes the repository signature and generated package relationship and core-properties parts. A manual release dispatch fails validation if the published payload differs. Pull requests and pushes to `main` receive a warning to bump the version before releasing.
+Run `dotnet nuget verify <downloaded.nupkg> --all` to check NuGet signatures. For a payload comparison use `bash scripts/verify-published-package.sh check <signed.nupkg> Incursa.Apps.UI.AspNetCore <version>` with the final signed package. The comparison excludes the signature and generated package relationship and core-properties parts. Check the original author signature separately. A manual dispatch stops if a version exists with a different payload. Pull requests and pushes to `main` receive a warning to bump the version before releasing.
 
 ## Repository policy
 
@@ -66,8 +70,8 @@ Git history records existing work as general-purpose library maintenance. Record
 
 ## Owner-only release steps
 
-1. Confirm the `public-nuget-publish` environment still requires a reviewer and the nuget.org trusted publishing policy targets `incursa/apps-ui`, `.github/workflows/nuget-release.yml`, and that environment.
-2. Choose an unused stable version greater than the latest public version and dispatch **Build and publish public packages** from `main`.
-3. Review the validated package and its manifest before approving publication in the protected environment. The workflow verifies the public signature and payload before tagging the source.
-
-Before requesting a publishing key, the protected job checks the remote release tag and requires a new version above all stable versions in the public feed. Only an identical signature-verified payload skips the version ordering check. A conflicting or lightweight tag blocks retries too. Missing lookup evidence, including an index without the package’s stable release history, stops publication.
+1. Confirm that the producer's `public-nuget-publish` environment requires a reviewer. Choose an unused stable version above all stable versions on the feed. The workflow checks the remote release tag and version history. Conflicting or lightweight tags and missing lookup evidence block qualification. Only an identical signature-verified payload skips ordering on a retry.
+2. Dispatch **Validate and request signed NuGet packages** with exactly one mode. Use `sign_only` for verification without publication. A sign-only result cannot be promoted. For an authorized release, use `request_signed_promotion` and review the attested candidate in the protected environment.
+3. Wait for the entire producer run to succeed before forwarding the summary's candidate reference. Approval here permits separate review of that candidate for the public destination only.
+4. Require independent final evidence tied to the same source run, attempt, commit, artifact digest, version, profile and public destination. Verify both embedded assembly signatures for `net8.0` and `net10.0`, the package author signature, trusted timestamps and the exact final package digest. An unsigned build, an outer signature alone or missing evidence must stop promotion.
+5. Keep destination approval separate. Reconcile the downloaded package and retained author signature after repository countersigning. Record success only against the verified final result. For partial uploads, reconcile those same signed bytes through the promotion process.

@@ -1,0 +1,13 @@
+{
+  "repository": "incursa/apps-ui",
+  "repository_id": "1483752219",
+  "workflow": ".github/workflows/nuget-release.yml",
+  "destination": "public",
+  "identity": "Incursa.Apps.UI.AspNetCore",
+  "version_input": "package_version",
+  "frameworks": [
+    "net8.0",
+    "net10.0"
+  ],
+  "profile": "nuget-inside-out-v1"
+}
