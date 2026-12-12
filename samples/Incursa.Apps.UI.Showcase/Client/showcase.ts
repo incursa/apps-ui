@@ -21,21 +21,27 @@ type Customer = { Id: string; Name: string; Email: string; Status: string };
 type CustomerPage = { Items: Customer[]; Page: number; PageSize: number; Total: number };
 type ToolResult = Awaited<ReturnType<App["callServerTool"]>>;
 
-function readPage(value: unknown): CustomerPage {
+const customerPageSize = 3;
+
+function readPage(value: unknown, requestedPage: number): CustomerPage {
   if (typeof value !== "object" || value === null) throw new Error("The customer tool returned no data.");
   const page = value as Partial<CustomerPage>;
-  if (!Array.isArray(page.Items) || !page.Items.every(isCustomer) ||
-      typeof page.Page !== "number" || typeof page.PageSize !== "number" || page.PageSize < 1 ||
-      typeof page.Total !== "number") {
+  const { Items, Page, PageSize, Total } = page;
+  if (!Array.isArray(Items) || !Items.every(isCustomer) ||
+      typeof Total !== "number" || !Number.isSafeInteger(Total) || Total < 0 ||
+      PageSize !== customerPageSize ||
+      Page !== Math.min(requestedPage, Math.max(1, Math.ceil(Total / PageSize))) ||
+      Items.length !== Math.min(PageSize, Total - (Page - 1) * PageSize) ||
+      new Set(Items.map(item => item.Id)).size !== Items.length) {
     throw new Error("The customer tool returned an unexpected result.");
   }
-  return page as CustomerPage;
+  return { Items, Page, PageSize, Total };
 }
 
 function isCustomer(value: unknown): value is Customer {
   if (typeof value !== "object" || value === null) return false;
   const item = value as Partial<Customer>;
-  return [item.Id, item.Name, item.Email, item.Status].every(field => typeof field === "string");
+  return [item.Id, item.Name, item.Email, item.Status].every(field => typeof field === "string" && field.trim() !== "");
 }
 
 function checkedResult(result: ToolResult): unknown {
@@ -89,6 +95,7 @@ function bindDashboard(root: HTMLElement, app: App) {
   let pageCount = 1;
   let busy = false;
   let refreshPending = false;
+  let refreshError = false;
   let canUseTools = false;
   let canShareContext = false;
   let canSendMessage = false;
@@ -176,7 +183,8 @@ function bindDashboard(root: HTMLElement, app: App) {
     }
   }
 
-  function showError(message: string) {
+  function showError(message: string, fromRefresh = false) {
+    refreshError = fromRefresh;
     error.textContent = message;
     error.hidden = false;
   }
@@ -204,8 +212,12 @@ function bindDashboard(root: HTMLElement, app: App) {
   }
 
   async function load(page: number, filter: string): Promise<void> {
-    const result = await app.callServerTool({ name: "list_demo_customers", arguments: { query: filter, page, pageSize: 3 } });
-    const data = readPage(checkedResult(result));
+    const result = await app.callServerTool({ name: "list_demo_customers", arguments: { query: filter, page, pageSize: customerPageSize } });
+    const data = readPage(checkedResult(result), page);
+    if (refreshError) {
+      error.hidden = true;
+      refreshError = false;
+    }
     customers = data.Items;
     query = filter;
     currentPage = data.Page;
@@ -247,7 +259,7 @@ function bindDashboard(root: HTMLElement, app: App) {
       await operation();
     } catch (cause) {
       status.textContent = "";
-      showError(cause instanceof Error ? cause.message : "The request failed.");
+      showError(cause instanceof Error ? cause.message : "The request failed.", !clearError);
     } finally {
       busy = false;
       if (refreshPending) {
