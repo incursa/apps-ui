@@ -59,6 +59,21 @@ Run the repository checks after `npm run build`.
 - `npm run test:consume` packs both libraries into an empty directory, verifies npm lock integrity and version, and compares the isolated .NET restore with the candidate by SHA-256. The strict TypeScript consumer checks component and document listeners. Both the compiler and the browser bundler must resolve imports from the installed package without relying on workspace dependencies. The command reports both paths, versions and hashes.
 - `npm run test:showcase-artifacts` uses an isolated NuGet packages folder, publishes the copied showcase against the current NuGet artifact, and checks the production-mode application on loopback. It verifies synthetic health, the homepage, the packaged stylesheet, and MCP initialization, tools, and both rendered resources including their inline bundles. Pass `npm run test:showcase-artifacts -- <path-to-package>` to test a specific candidate independent of the project version.
 
+### Verify a specific showcase build
+
+From the source revision that produced the package, install the locked dependencies and build the browser assets. Set `PACKAGE_PATH` to the signed archive and `PACKAGE_SHA256` to the final package digest from an independently verified signing receipt. An unsigned input and its signed output have different hashes.
+
+```sh
+npm ci
+npm run build
+npm run test:browser:install
+npm run test:showcase-artifacts -- "$PACKAGE_PATH" --sha256 "$PACKAGE_SHA256" --browser
+```
+
+The digest check runs before restore. The check compares the restored archive and the published .NET 10 Razor assembly with the supplied package. It reads both MCP resources, compares their inline assets with the served files and searches for Aster Works directly through the customer tool.
+
+With `--browser`, Playwright runs the desktop and mobile dashboard tests against that same loopback server. These tests include a script-only iframe search and a missing-bridge fallback. Omit the flag for the protocol checks alone. The digest check assumes a trusted expected value. Verify the signature and provenance separately and follow the [actual-host procedure](browser-compatibility.md) for interactive acceptance.
+
 The NuGet consumer checks also compare the embedded icon, README, license and notice with the checkout and verify that both target frameworks have XML documentation. Run `npm run --silent verify:nuget-package -- <path-to-package>` from the source revision used to build the candidate. This checks the public metadata, the bundled Markdown license texts and the clean restores for both frameworks.
 
 ## Confirm artifact identity and release status

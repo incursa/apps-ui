@@ -170,6 +170,20 @@ test("embedded customer controls call the real tools and refresh through a sandb
   expect(browserErrors).toEqual([]);
 });
 
+test("the dashboard searches synthetic customers through the host bridge", async ({ page, request }) => {
+  const { ui, paramsFor, browserErrors } = await mountDashboard(page, request);
+  await expect(ui.getByRole("button", { name: "Edit Blue Peak Labs" })).toBeVisible();
+  const search = ui.getByRole("searchbox", { name: "Name or email" });
+  await search.fill("Aster Works");
+  await search.press("Enter");
+  await expect(ui.getByRole("button", { name: "Edit Blue Peak Labs" })).toHaveCount(0);
+  await expect(ui.getByRole("button", { name: "Edit Aster Works" })).toBeVisible();
+  expect(await paramsFor("tools/call")).toContainEqual(expect.objectContaining({
+    name: "list_demo_customers", arguments: expect.objectContaining({ query: "Aster Works" })
+  }));
+  expect(browserErrors).toEqual([]);
+});
+
 test("invalid customer pages leave the last valid rows, editor and host selection intact", async ({ page, request }) => {
   const { ui, browserErrors, paramsFor, replyOnce, notify } = await mountDashboard(page, request);
   const edit = ui.getByRole("button", { name: "Edit Aster Works" });
