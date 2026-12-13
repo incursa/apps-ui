@@ -147,6 +147,14 @@ internal static class Consumer
   return lock.dependencies[framework];
 }
 
+export function candidateDigest(bytes, expected) {
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  if (expected !== undefined && digest !== expected.toLowerCase()) {
+    throw new Error("Candidate SHA-256 does not match the expected digest.");
+  }
+  return digest;
+}
+
 export async function collectEvidence(candidate, targets = frameworks) {
   const temp = await mkdtemp(join(tmpdir(), "apps-ui-nuget-"));
   try {
@@ -159,7 +167,7 @@ export async function collectEvidence(candidate, targets = frameworks) {
     if (basename(staged) !== `${packageId}.${nuspec.packageVersion}.nupkg`) {
       throw new Error("Expected the packed filename to match the nuspec package ID and version.");
     }
-    const sha256 = createHash("sha256").update(await readFile(staged)).digest("hex");
+    const sha256 = candidateDigest(await readFile(staged));
     const config = join(temp, "NuGet.Config");
     await writeFile(config, nugetConfig);
     const resolvedDependencyGraph = {};

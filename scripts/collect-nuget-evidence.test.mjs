@@ -16,7 +16,15 @@
 
 import AdmZip from "adm-zip";
 import { expect, test } from "vitest";
-import { readNuspec } from "./collect-nuget-evidence.mjs";
+import { candidateDigest, readNuspec } from "./collect-nuget-evidence.mjs";
+
+test("pins the exact candidate bytes before restore", () => {
+  const bytes = Buffer.from("package");
+  const digest = candidateDigest(bytes);
+  expect(candidateDigest(bytes, digest.toUpperCase())).toBe(digest);
+  expect(() => candidateDigest(Buffer.from("substitute"), digest)).toThrow("SHA-256");
+  expect(() => candidateDigest(bytes, "")).toThrow("SHA-256");
+});
 
 const nuspec = `<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">

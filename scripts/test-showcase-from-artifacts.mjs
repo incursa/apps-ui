@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 
-import { createHash } from "node:crypto";
+import { parseArgs } from "node:util";
+import { once } from "node:events";
 import { spawn, spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
@@ -23,7 +24,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import AdmZip from "adm-zip";
-import { readNuspec } from "./collect-nuget-evidence.mjs";
+import { candidateDigest, readNuspec } from "./collect-nuget-evidence.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const artifacts = join(root, "artifacts");
@@ -57,7 +58,7 @@ function dotnet(args, cwd = root) {
   return result.stdout;
 }
 
-async function prepareConsumer() {
+async function prepareConsumer(path, expectedDigest) {
   const script = await stat(join(showcase, "wwwroot", "js", "showcase.js")).catch(error => {
     if (error.code !== "ENOENT") throw error;
   });
@@ -97,14 +98,15 @@ async function prepareConsumer() {
   const expectedName = `${packageId}.${Properties.PackageVersion.split("+")[0]}.nupkg`;
   const findArtifact = async () => (await readdir(artifacts, { withFileTypes: true }))
     .find(entry => entry.isFile() && entry.name === expectedName)?.name;
-  if (process.argv.length > 3) throw new Error("Expected at most one candidate path.");
-  const candidate = process.argv[2] ? resolve(process.argv[2]) : join(artifacts, expectedName);
-  if (!process.argv[2] && !(await findArtifact())) {
+  const candidate = path ? resolve(path) : join(artifacts, expectedName);
+  if (!path && !(await findArtifact())) {
     dotnet(["restore", libraryProject, "--configfile", config, "-p:Configuration=Release"]);
     dotnet(["pack", libraryProject, "-c", "Release", "-o", artifacts, "--no-restore"]);
   }
   const bytes = await readFile(candidate);
-  const { packageVersion: packedVersion } = await readNuspec(new AdmZip(bytes).readAsText(`${packageId}.nuspec`));
+  const digest = candidateDigest(bytes, expectedDigest);
+  const archive = new AdmZip(bytes);
+  const { packageVersion: packedVersion } = await readNuspec(archive.readAsText(`${packageId}.nuspec`));
   const artifact = `${packageId}.${packedVersion}.nupkg`;
   if (basename(candidate) !== artifact) throw new Error("Candidate filename does not match its nuspec.");
   await writeFile(join(source, artifact), bytes);
@@ -133,12 +135,17 @@ async function prepareConsumer() {
   dotnet(["restore", consumerProject, "--configfile", config, "--no-http-cache", ...consumerProps], consumer);
   const restored = join(buildEnv.NUGET_PACKAGES, packageId.toLowerCase(), packedVersion.toLowerCase(), artifact.toLowerCase());
   if (!bytes.equals(await readFile(restored))) throw new Error("Restored archive differs from the candidate.");
-  console.log(candidate, createHash("sha256").update(bytes).digest("hex"));
+  console.log(candidate, digest);
   dotnet(["publish", consumerProject, "-o", publish, "--no-restore", ...consumerProps], consumer);
+  const assembly = packageId + ".dll";
+  const published = await readFile(join(publish, assembly));
+  if (!archive.readFile("lib/net10.0/" + assembly)?.equals(published)) {
+    throw new Error("Published Razor assembly differs from the candidate.");
+  }
   return artifact;
 }
 
-async function smokeTest() {
+async function smokeTest(browser) {
   const child = spawn("dotnet", [`${showcaseName}.dll`, "--urls", "http://127.0.0.1:0"], {
     cwd: publish,
     env: {
@@ -195,7 +202,7 @@ async function smokeTest() {
     const headers = { Accept: "application/json, text/event-stream", "Content-Type": "application/json" };
     async function rpc(method, id, params) {
       const { status, headers: responseHeaders, body } = await request(baseUrl, "/mcp", {
-        method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+        method: "POST", headers, timeout: method === "resources/read" ? 30_000 : 5_000, body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
       });
       if (status < 200 || status >= 300) throw new Error(`MCP ${method} returned HTTP ${status}: ${body}`);
       if (id === undefined) return;
@@ -254,6 +261,25 @@ async function smokeTest() {
         }
       }
     }
+
+    const result = await rpc("tools/call", requestId, {
+      name: "list_demo_customers", arguments: { query: "Aster Works" },
+    });
+    const rows = result.structuredContent?.Items;
+    if (result.isError || rows?.length !== 1 || rows[0]?.Name !== "Aster Works") {
+      throw new Error("Direct MCP customer search did not return Aster Works.");
+    }
+
+    if (browser) {
+      const runner = spawn(process.execPath, [
+        fileURLToPath(import.meta.resolve("@playwright/test/cli")), "test", "mcp-dashboard.spec.ts", "--workers=1", "--timeout=90000",
+      ], {
+        cwd: root, stdio: "inherit",
+        env: { ...process.env, APPS_UI_SHOWCASE_PORT: new URL(baseUrl).port },
+      });
+      const [code] = await once(runner, "close");
+      if (code !== 0) throw new Error("Packaged showcase browser tests failed.");
+    }
   } catch (error) {
     if (logs) console.error(logs.trimEnd());
     throw error;
@@ -269,9 +295,9 @@ async function smokeTest() {
   }
 }
 
-function request(baseUrl, path, { method = "GET", headers, body } = {}) {
+function request(baseUrl, path, { method = "GET", headers, body, timeout = 5_000 } = {}) {
   return new Promise((resolve, reject) => {
-    const req = httpRequest(baseUrl + path, { method, headers, agent: false, signal: AbortSignal.timeout(5_000) }, response => {
+    const req = httpRequest(baseUrl + path, { method, headers, agent: false, signal: AbortSignal.timeout(timeout) }, response => {
       let text = "";
       response.setEncoding("utf8");
       response.on("data", chunk => { text += chunk; });
@@ -284,9 +310,16 @@ function request(baseUrl, path, { method = "GET", headers, body } = {}) {
 }
 
 try {
-  const artifact = await prepareConsumer();
-  await smokeTest();
-  console.log(`Showcase smoke test passed from ${artifact}: synthetic health, homepage, CSS, and MCP initialization, tools, and resources.`);
+  const { values, positionals } = parseArgs({
+    options: { sha256: { type: "string" }, browser: { type: "boolean" } },
+    allowPositionals: true,
+  });
+  if (positionals.length > 1 || positionals[0] === "" || (values.sha256 !== undefined && !positionals[0])) {
+    throw new Error("Usage: npm run test:showcase-artifacts -- [candidate.nupkg [--sha256 digest]] [--browser]");
+  }
+  const artifact = await prepareConsumer(positionals[0], values.sha256);
+  await smokeTest(values.browser);
+  console.log(`Showcase smoke test passed from ${artifact}: synthetic health, homepage, CSS, and MCP initialization, direct customer search, and resources.`);
 } catch (error) {
   console.error(error);
   process.exitCode = 1;
