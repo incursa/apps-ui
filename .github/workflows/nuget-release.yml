@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       request_signed_promotion:
-        description: Request separate approval to promote the signed packages to public NuGet
+        description: Request one central review to sign and publish to NuGet.org
         type: boolean
         default: false
       sign_only:
@@ -318,7 +318,7 @@ jobs:
           [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
           {
             echo '### Signing candidate'
-            echo 'Wait for the entire run, including any promotion approval, to succeed before submission.'
+            echo 'After this run succeeds, eligible publication requests go to central review. Keep these coordinates for recovery.'
             printf 'Required profile: %s\nDestination: %s\n' "$PROFILE" "$DESTINATION"
             jq -cn --arg source_repository "$GITHUB_REPOSITORY" --arg destination "$DESTINATION" \
               --arg source_run "$GITHUB_RUN_ID" --arg source_attempt "$GITHUB_RUN_ATTEMPT" \
@@ -327,7 +327,7 @@ jobs:
             sha256sum "$RUNNER_TEMP"/candidate/*
           } >> "$GITHUB_STEP_SUMMARY"
 
-  approve-signed-promotion:
+  request-signed-promotion:
     if: >-
       inputs.request_signed_promotion && !inputs.sign_only &&
       needs.construct-nuget.outputs.mode == 'request-signed-promotion' &&
@@ -337,7 +337,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
-    environment: public-nuget-publish
     steps:
-      - name: Confirm approval of the attested candidate
-        run: echo 'Candidate approved for separate review. Central verification of the signed assemblies, package and final evidence is required before publication.'
+      - name: Request central review of the attested candidate
+        run: echo 'The central service checks eligibility after this run succeeds. Review signing and publication together there.' >> "$GITHUB_STEP_SUMMARY"

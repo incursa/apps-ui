@@ -70,11 +70,12 @@ class ReleaseHandoff(unittest.TestCase):
             self.assertNotIn(forbidden, WORKFLOW)
         steps = ["sha256sum --strict --check .github/signing/producer-guard.sha256",
                  "prepare-nuget.py", "id: request", "uses: actions/attest@",
-                 "producer_guard.py candidate", "Record operator handoff", "approve-signed-promotion:"]
+                 "producer_guard.py candidate", "Record operator handoff", "request-signed-promotion:"]
         positions = [WORKFLOW.index(step) for step in steps]
         self.assertEqual(positions, sorted(positions))
-        approval = WORKFLOW.split("  approve-signed-promotion:", 1)[1]
-        for clause in ("needs: construct-nuget", "environment: public-nuget-publish",
+        approval = WORKFLOW.split("  request-signed-promotion:", 1)[1]
+        self.assertNotIn("environment:", approval)
+        for clause in ("needs: construct-nuget", "permissions: {}",
                        "outputs.profile == 'nuget-inside-out-v1'", "outputs.destination == 'public'",
                        "outputs.mode == 'request-signed-promotion'"):
             self.assertIn(clause, approval)

@@ -70,8 +70,8 @@ Git history records existing work as general-purpose library maintenance. Record
 
 ## Owner-only release steps
 
-1. Confirm that the producer's `public-nuget-publish` environment requires a reviewer. Choose an unused stable version above all stable versions on the feed. The workflow checks the remote release tag and version history. Conflicting or lightweight tags and missing lookup evidence block qualification. Only an identical signature-verified payload skips ordering on a retry.
+1. Choose an unused stable version above all stable versions on the feed. The workflow checks the remote release tag and version history. Conflicting or lightweight tags and missing lookup evidence block qualification. Only an identical signature-verified payload skips ordering on a retry.
 2. Dispatch **Validate and request signed NuGet packages** with exactly one mode. Use `sign_only` for verification without publication. A sign-only result cannot be promoted. For an authorized release, use `request_signed_promotion` and review the attested candidate in the protected environment.
-3. Wait for the entire producer run to succeed before forwarding the summary's candidate reference. Approval here permits separate review of that candidate for the public destination only.
+3. After the producer succeeds, the central workflow collects eligible publication requests. Review signing and NuGet.org publication together against the attested candidate.
 4. Require independent final evidence tied to the same source run, attempt, commit, artifact digest, version, profile and public destination. Verify both embedded assembly signatures for `net8.0` and `net10.0`, the package author signature, trusted timestamps and the exact final package digest. An unsigned build, an outer signature alone or missing evidence must stop promotion.
-5. Keep destination approval separate. Reconcile the downloaded package and retained author signature after repository countersigning. Record success only against the verified final result. For partial uploads, reconcile those same signed bytes through the promotion process.
+5. Reconcile the downloaded package and retained author signature after repository countersigning. Record success only against the verified final result. For partial uploads, reconcile those same signed bytes through the promotion process.
