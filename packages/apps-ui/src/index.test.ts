@@ -87,9 +87,83 @@ describe("apps ui custom elements", () => {
     vi.runAllTimers();
     expect(tooltip.hidden).toBe(false);
     expect(target.getAttribute("aria-describedby")).toBe(tooltip.id);
-    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(tooltip.hidden).toBe(true);
     vi.useRealTimers();
+  });
+  it("navigates visible enabled options by identity and clears the active marker on exit", async () => {
+    document.body.innerHTML = `<apps-combobox><input><div role="listbox">
+      <div role="option" disabled>One</div><div role="option" hidden>Two</div>
+      <div role="option" aria-disabled="true">Three</div><div role="option" id="four">Four</div>
+      </div></apps-combobox><button>Outside</button>`;
+    await Promise.resolve();
+    const input = document.querySelector("input")!;
+    const outside = document.querySelector("button")!;
+    const [one, two, three, four] = document.querySelectorAll<HTMLElement>('[role="option"]');
+    const changes = vi.fn();
+    document.querySelector("apps-combobox")!.addEventListener("apps-combobox-change", changes);
+    const key = (key: string) => input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    const id = two.id;
+    expect(id).toBeTruthy();
+    input.focus();
+    input.dispatchEvent(new Event("input"));
+    key("ArrowDown");
+    expect(input.getAttribute("aria-activedescendant")).toBe(id);
+    expect(two.hasAttribute("data-active")).toBe(true);
+    expect(two.getAttribute("aria-selected")).toBe("false");
+    one.click();
+    three.click();
+    two.setAttribute("disabled", "");
+    key("Enter");
+    expect(changes).not.toHaveBeenCalled();
+    two.removeAttribute("disabled");
+    key("ArrowDown");
+    expect(four.hasAttribute("data-active")).toBe(true);
+    expect(two.hasAttribute("data-active")).toBe(false);
+    key("ArrowUp");
+    key("Enter");
+    expect(changes).toHaveBeenCalledOnce();
+    expect(two.getAttribute("aria-selected")).toBe("true");
+    key("ArrowUp");
+    expect(key("Tab")).toBe(true);
+    expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+    expect(document.querySelector("[data-active]")).toBeNull();
+    key("ArrowDown");
+    outside.focus();
+    expect(input.getAttribute("aria-expanded")).toBe("false");
+    key("ArrowDown");
+    outside.click();
+    expect(input.getAttribute("aria-expanded")).toBe("false");
+  });
+  it("dismisses a hover tooltip before its pointer-opened menu and skips disabled menu items", async () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = `<apps-menu><button data-apps-menu-trigger>Open</button><div role="menu">
+        <button role="menuitem" aria-disabled="true">Locked</button><button role="menuitem" id="help">Help</button>
+        <apps-tooltip for="help" delay="0">Details</apps-tooltip></div></apps-menu>`;
+      await Promise.resolve();
+      const [trigger, locked, help] = document.querySelectorAll("button");
+      const tooltip = document.querySelector<HTMLElement>("apps-tooltip")!;
+      const escape = () => trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      trigger.focus();
+      trigger.click();
+      locked.click();
+      help.dispatchEvent(new Event("pointerenter"));
+      vi.runAllTimers();
+      expect(tooltip.hidden).toBe(false);
+      escape();
+      expect(tooltip.hidden).toBe(true);
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+      escape();
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(trigger);
+      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+      expect(document.activeElement).toBe(help);
+      document.body.click();
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("adds and removes form-participating tags", async () => {
     document.body.innerHTML = `<apps-tag-input name="skills"><div data-apps-tags></div><input aria-label="Skills"></apps-tag-input>`;

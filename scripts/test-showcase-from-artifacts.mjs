@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import assert from "node:assert/strict";
 import { parseArgs } from "node:util";
 import { once } from "node:events";
 import { spawn, spawnSync } from "node:child_process";
@@ -228,19 +229,20 @@ async function smokeTest(browser) {
     headers["MCP-Protocol-Version"] = initialization.protocolVersion;
     await rpc("notifications/initialized");
     const { tools } = await rpc("tools/list", 2);
-    if (!tools?.some(tool => tool.name === "open_business_dashboard")) {
-      throw new Error("MCP tools/list did not include open_business_dashboard");
+    const dashboard = "ui://incursa-apps-ui/dashboard";
+    const galleryUri = "ui://incursa-apps-ui/gallery";
+    for (const name of ["open_business_dashboard", "list_demo_customers", "save_demo_customer", "open_component_gallery"]) {
+      const tool = tools.find(item => item.name === name);
+      assert.equal(tool?._meta?.ui?.resourceUri, name === "open_component_gallery" ? galleryUri : dashboard, name);
     }
     const { resources } = await rpc("resources/list", 3);
     let requestId = 4;
-    for (const uri of ["ui://incursa-apps-ui/dashboard", "ui://incursa-apps-ui/gallery"]) {
-      if (!resources?.some(resource => resource.uri === uri)) {
-        throw new Error(`MCP resources/list did not include ${uri}`);
-      }
+    for (const uri of [dashboard, galleryUri]) {
       const { contents } = await rpc("resources/read", requestId++, { uri });
-      const resource = contents?.find(item => item.uri === uri);
-      if (resource?.mimeType !== "text/html;profile=mcp-app") {
-        throw new Error("Missing MCP App HTML resource for " + uri);
+      const resource = contents.find(item => item.uri === uri);
+      for (const item of [resources.find(entry => entry.uri === uri), resource]) {
+        assert.equal(item?.mimeType, "text/html;profile=mcp-app", uri);
+        assert.deepEqual(item._meta?.ui, { prefersBorder: true, csp: { connectDomains: [], resourceDomains: [] } }, uri);
       }
       const html = resource.text;
       const gallery = uri.endsWith("/gallery");

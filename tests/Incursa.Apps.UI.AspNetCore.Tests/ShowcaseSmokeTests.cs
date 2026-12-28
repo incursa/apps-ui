@@ -15,11 +15,14 @@
 namespace Incursa.Apps.UI.AspNetCore.Tests;
 
 using System.Net;
+using System.Text.Json.Nodes;
 using Incursa.Apps.UI.AspNetCore;
 using Incursa.Apps.UI.Showcase;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Shouldly;
 
@@ -40,6 +43,7 @@ public sealed class ShowcaseSmokeTests : IClassFixture<WebApplicationFactory<Pro
         string html = await client.GetStringAsync("/", TestContext.Current.CancellationToken);
         html.ShouldContain("Business dashboard");
         html.ShouldContain("apps-ui.css?v=");
+        html.ShouldContain("src=\"/js/showcase.js?v=");
         html.ShouldNotContain("apps-markdown.js");
         (await client.GetAsync("/_content/Incursa.Apps.UI.AspNetCore/apps-ui/apps-ui.css", TestContext.Current.CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -89,7 +93,7 @@ public sealed class ShowcaseSmokeTests : IClassFixture<WebApplicationFactory<Pro
         string html = await renderer.RenderAsync("/Views/Mcp/Gallery.cshtml", options: new() { InlineScriptPaths = ["/js/showcase.js"] }, cancellationToken: TestContext.Current.CancellationToken);
         html.ShouldContain("<style>");
         html.ShouldContain("<script type=\"module\">");
-        html.ShouldNotContain("src=\"/js/showcase.js\"");
+        html.ShouldNotContain("src=\"/js/showcase.js");
         html.ShouldContain("Apps UI gallery");
     }
 
@@ -166,6 +170,56 @@ public sealed class ShowcaseSmokeTests : IClassFixture<WebApplicationFactory<Pro
         McpServerResource[] resources = [.. factory.Services.GetServices<McpServerResource>()];
         resources.Length.ShouldBe(2);
         resources.ShouldAllBe(resource => resource.ProtocolResourceTemplate.MimeType == "text/html;profile=mcp-app");
+    }
+
+    [Fact]
+    public async Task McpListsToolAssociationsAndReturnsResourceMetadataOnListAndRead()
+    {
+        const string dashboard = "ui://incursa-apps-ui/dashboard";
+        const string gallery = "ui://incursa-apps-ui/gallery";
+        const string custom = "ui://incursa-apps-ui/custom";
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using var configured = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.AddMcpServer().WithRazorMcpApp(new()
+            {
+                Uri = custom,
+                Name = "custom",
+                Title = "A & <B>",
+                ViewName = "/Views/Mcp/Gallery.cshtml",
+                PrefersBorder = false,
+                ConnectDomains = ["https://api.example", "https://events.example"],
+                ResourceDomains = ["https://images.example"],
+            })));
+        using HttpClient http = configured.CreateClient();
+        await using McpClient mcp = await McpClient.CreateAsync(
+            new HttpClientTransport(new() { Endpoint = new Uri(http.BaseAddress!, "/mcp") }, http),
+            cancellationToken: cancellationToken);
+        var tools = await mcp.ListToolsAsync(cancellationToken: cancellationToken);
+        foreach (string name in new[] { "open_business_dashboard", "list_demo_customers", "save_demo_customer", "open_component_gallery" })
+        {
+            var tool = tools.Single(tool => tool.Name == name).ProtocolTool;
+            (tool.Meta?["ui"]?["resourceUri"]?.GetValue<string>()).ShouldBe(name == "open_component_gallery" ? gallery : dashboard);
+        }
+
+        var resources = await mcp.ListResourcesAsync(cancellationToken: cancellationToken);
+        foreach (string uri in new[] { dashboard, gallery, custom })
+        {
+            JsonNode expected = JsonNode.Parse(uri == custom
+                ? """{"prefersBorder":false,"csp":{"connectDomains":["https://api.example","https://events.example"],"resourceDomains":["https://images.example"]}}"""
+                : """{"prefersBorder":true,"csp":{"connectDomains":[],"resourceDomains":[]}}""")!;
+            var listed = resources.Single(resource => resource.Uri == uri).ProtocolResource;
+            listed.MimeType.ShouldBe("text/html;profile=mcp-app");
+            JsonNode.DeepEquals(expected, listed.Meta?["ui"]).ShouldBeTrue();
+            var result = await mcp.ReadResourceAsync(uri, cancellationToken: cancellationToken);
+            var content = result.Contents.Single().ShouldBeOfType<TextResourceContents>();
+            content.Uri.ShouldBe(uri);
+            content.MimeType.ShouldBe(listed.MimeType);
+            JsonNode.DeepEquals(expected, content.Meta?["ui"]).ShouldBeTrue();
+            if (uri == custom)
+            {
+                content.Text.ShouldContain("<title>A &amp; &lt;B&gt;</title>");
+            }
+        }
     }
 
     [Fact]

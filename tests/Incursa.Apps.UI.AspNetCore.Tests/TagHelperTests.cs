@@ -23,13 +23,18 @@ public sealed class TagHelperTests
     public void ButtonPreservesNativeButtonSemantics()
     {
         AppsButtonTagHelper helper = new() { Type = "submit", Variant = "secondary", Disabled = true };
-        TagHelperContext context = new(new TagHelperAttributeList(), new Dictionary<object, object>(), "test");
-        TagHelperOutput output = new("apps-button", new TagHelperAttributeList(), (_, _) => Task.FromResult<TagHelperContent>(new DefaultTagHelperContent()));
+        TagHelperOutput output = Output("apps-button", new TagHelperAttributeList
+        {
+            { "popovertarget", "details" },
+            { "popovertargetaction", "show" },
+        });
 
-        helper.Process(context, output);
+        helper.Process(Context(), output);
 
         output.TagName.ShouldBe("button");
         output.Attributes["type"].Value.ShouldBe("submit");
+        output.Attributes["popovertarget"].Value.ShouldBe("details");
+        output.Attributes["popovertargetaction"].Value.ShouldBe("show");
         output.Attributes["class"].Value.ToString().ShouldNotBeNull().ShouldContain("apps-btn");
         output.Attributes.ContainsName("disabled").ShouldBeTrue();
     }
@@ -60,15 +65,33 @@ public sealed class TagHelperTests
     }
 
     [Fact]
-    public void IconButtonRequiresAndRendersAnAccessibleLabel()
+    public void IconButtonRejectsBlankLabels()
     {
-        AppsIconButtonTagHelper helper = new() { Label = "Open actions" };
+        AppsIconButtonTagHelper helper = new() { Label = " " };
+        Should.Throw<InvalidOperationException>(() => helper.Process(Context(), Output("apps-icon-button")));
+    }
+
+    [Theory]
+    [InlineData("sm")]
+    [InlineData("md")]
+    [InlineData("lg")]
+    public void BadgeAndNamedIconButtonRenderTheirSizes(string size)
+    {
+        AppsBadgeTagHelper badge = new() { Size = size, Tone = "success" };
+        TagHelperOutput label = Output("apps-badge");
+        badge.Process(Context(), label);
+        label.TagName.ShouldBe("span");
+        label.Attributes["data-size"].Value.ShouldBe(size);
+        label.Attributes["data-tone"].Value.ShouldBe("success");
+
+        AppsIconButtonTagHelper helper = new() { Label = "Open actions", Size = size };
         TagHelperOutput output = Output("apps-icon-button");
 
         helper.Process(Context(), output);
 
         output.TagName.ShouldBe("button");
         output.Attributes["aria-label"].Value.ShouldBe("Open actions");
+        output.Attributes["data-size"].Value.ShouldBe(size);
         output.Attributes["class"].Value.ToString().ShouldNotBeNull().ShouldContain("apps-icon-btn");
     }
 

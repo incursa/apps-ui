@@ -36,7 +36,7 @@ const nextId = (prefix: string): string => `${prefix}-${++componentId}`;
 const ensureButton = Symbol();
 
 class AppsButtonElement extends HTMLElement {
-  static observedAttributes = ["class", "type", "disabled", "name", "value", "form", "formaction", "formmethod", "formenctype", "formtarget", "formnovalidate", "aria-labelledby", "variant", "tone", "size", "label", "aria-label", "aria-pressed", "aria-expanded", "aria-controls", "aria-haspopup", "aria-describedby", "title"];
+  static observedAttributes = ["class", "type", "disabled", "name", "value", "form", "formaction", "formmethod", "formenctype", "formtarget", "formnovalidate", "popovertarget", "popovertargetaction", "aria-labelledby", "variant", "tone", "size", "label", "aria-label", "aria-pressed", "aria-expanded", "aria-controls", "aria-haspopup", "aria-describedby", "title"];
   private control?: HTMLButtonElement;
   private forwardedClasses = new Set<string>();
 
@@ -72,7 +72,7 @@ class AppsButtonElement extends HTMLElement {
     for (const className of this.forwardedClasses) button.classList.add(className);
     button.type = (this.getAttribute("type") as "button" | "submit" | "reset" | null) ?? "button";
     button.disabled = this.hasAttribute("disabled");
-    for (const name of ["name", "value", "form", "formaction", "formmethod", "formenctype", "formtarget", "formnovalidate", "aria-labelledby", "title", "aria-pressed", "aria-expanded", "aria-controls", "aria-haspopup", "aria-describedby"]) {
+    for (const name of ["name", "value", "form", "formaction", "formmethod", "formenctype", "formtarget", "formnovalidate", "popovertarget", "popovertargetaction", "aria-labelledby", "title", "aria-pressed", "aria-expanded", "aria-controls", "aria-haspopup", "aria-describedby"]) {
       if (name === "aria-describedby") {
         const ids = new Set(button.getAttribute(name)?.split(/\s+/).filter(Boolean));
         if (changed === name) for (const id of previous?.split(/\s+/) ?? []) ids.delete(id);
@@ -121,7 +121,16 @@ class AppsToneElement extends HTMLElement {
   }
 }
 
-class AppsBadgeElement extends AppsToneElement { protected override componentClass = "apps-badge"; }
+class AppsBadgeElement extends AppsToneElement {
+  static override observedAttributes = [...AppsToneElement.observedAttributes, "size"];
+  protected override componentClass = "apps-badge";
+
+  protected override sync(): void {
+    super.sync();
+    const size = this.getAttribute("size");
+    if (size) this.dataset.size = size; else delete this.dataset.size;
+  }
+}
 class AppsAlertElement extends AppsToneElement { protected override componentClass = "apps-alert"; protected override defaultRole = "status"; }
 class AppsCardElement extends HTMLElement { connectedCallback(): void { this.classList.add("apps-card"); } }
 class AppsEmptyStateElement extends HTMLElement { connectedCallback(): void { this.classList.add("apps-empty"); } }
@@ -234,6 +243,34 @@ function nativeTrigger(host?: HTMLElement): HTMLElement | undefined {
   return host?.querySelector<HTMLElement>(":scope > button[data-apps-control]") ?? host;
 }
 
+// One Escape dismisses only the newest open layer, including hover-only tooltips.
+const overlays = new Map<HTMLElement, () => void>();
+
+function dismissTopOverlay(event: KeyboardEvent): void {
+  if (event.key !== "Escape" || event.defaultPrevented) return;
+  const top = [...overlays].at(-1);
+  if (!top) return;
+  const [layer, dismiss] = top;
+  // A nested native popover can leave focus on its opener.
+  const nativeLayer = event.target instanceof Element ? event.target.closest("dialog[open], [popover]") : null;
+  if (nativeLayer && !nativeLayer.contains(layer)) return;
+  if (layer.querySelector(":is(dialog[open], :popover-open)")) return;
+  event.preventDefault();
+  dismiss();
+}
+
+function trackOverlay(layer: HTMLElement, dismiss: () => void): void {
+  overlays.set(layer, dismiss);
+  document.addEventListener("keydown", dismissTopOverlay);
+}
+
+function untrackOverlay(layer: HTMLElement): void {
+  overlays.delete(layer);
+  if (!overlays.size) document.removeEventListener("keydown", dismissTopOverlay);
+}
+
+const disabledItem = (item: HTMLElement): boolean => item.matches('[disabled], [aria-disabled="true"]');
+
 class AppsTooltipElement extends HTMLElement {
   static observedAttributes = ["for"];
   private target?: HTMLElement;
@@ -255,13 +292,14 @@ class AppsTooltipElement extends HTMLElement {
     this.showTimer = setTimeout(() => {
       if (!this.target) return;
       this.hidden = false;
+      trackOverlay(this, this.onHide);
       const targetRect = this.target.getBoundingClientRect();
       const tooltipRect = this.getBoundingClientRect();
       this.style.left = `${Math.max(8, targetRect.left + targetRect.width / 2 - tooltipRect.width / 2)}px`;
       this.style.top = `${Math.max(8, targetRect.top - tooltipRect.height - 8)}px`;
     }, Number.isFinite(delay) ? delay : 250);
   }
-  hide(): void { clearTimeout(this.showTimer); this.hidden = true; }
+  hide(): void { clearTimeout(this.showTimer); this.hidden = true; untrackOverlay(this); }
 
   private connectTarget(): void {
     this.disconnectTarget();
@@ -276,22 +314,20 @@ class AppsTooltipElement extends HTMLElement {
     this.target.addEventListener("pointerleave", this.onHide);
     this.target.addEventListener("focus", this.onShow);
     this.target.addEventListener("blur", this.onHide);
-    this.target.addEventListener("keydown", this.onKeyDown);
   }
   private disconnectTarget(): void {
+    this.hide();
     if (!this.target) return;
     this.target.removeEventListener("pointerenter", this.onShow);
     this.target.removeEventListener("pointerleave", this.onHide);
     this.target.removeEventListener("focus", this.onShow);
     this.target.removeEventListener("blur", this.onHide);
-    this.target.removeEventListener("keydown", this.onKeyDown);
     const describedBy = (this.target.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(value => value && value !== this.id);
     if (describedBy.length) this.target.setAttribute("aria-describedby", describedBy.join(" ")); else this.target.removeAttribute("aria-describedby");
     this.target = undefined;
   }
   private onShow = (): void => this.show();
   private onHide = (): void => this.hide();
-  private onKeyDown = (event: KeyboardEvent): void => { if (event.key === "Escape") this.hide(); };
 }
 
 class AppsMenuElement extends HTMLElement {
@@ -320,6 +356,7 @@ class AppsMenuElement extends HTMLElement {
     document.addEventListener("click", this.onDocumentClick);
   }
   disconnectedCallback(): void {
+    this.close();
     this.trigger?.removeEventListener("click", this.toggle);
     this.trigger?.removeEventListener("keydown", this.onTriggerKeyDown);
     this.menu?.removeEventListener("keydown", this.onMenuKeyDown);
@@ -330,23 +367,26 @@ class AppsMenuElement extends HTMLElement {
   }
   open(focusFirst = false): void {
     if (!this.trigger || !this.menu) return;
+    trackOverlay(this, () => this.close(this.contains(document.activeElement) || document.activeElement === document.body));
     this.menu.hidden = false;
     this.trigger.setAttribute("aria-expanded", "true");
     if (focusFirst) this.items()[0]?.focus();
   }
   close(restoreFocus = false): void {
     if (!this.trigger || !this.menu) return;
+    untrackOverlay(this);
     this.menu.hidden = true;
     this.trigger.setAttribute("aria-expanded", "false");
     if (restoreFocus) this.trigger.focus();
   }
-  private items = (): HTMLElement[] => [...(this.menu?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [])];
+  private items = (): HTMLElement[] => [...(this.menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
+    .filter(item => item.closest("apps-menu") === this && !disabledItem(item));
   private toggle = (): void => { if (this.menu?.hidden) this.open(); else this.close(); };
   private onTriggerKeyDown = (event: KeyboardEvent): void => { if (["ArrowDown", "Enter", " "].includes(event.key)) { event.preventDefault(); this.open(true); } };
   private onMenuKeyDown = (event: KeyboardEvent): void => {
+    if (event.defaultPrevented || (event.target as Element).closest("apps-menu") !== this) return;
     const items = this.items();
     const current = items.indexOf(document.activeElement as HTMLElement);
-    if (event.key === "Escape") { event.preventDefault(); this.close(true); return; }
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) || !items.length) return;
     event.preventDefault();
     const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (Math.max(current, 0) + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
@@ -354,7 +394,8 @@ class AppsMenuElement extends HTMLElement {
   };
   private onMenuClick = (event: Event): void => {
     const item = (event.target as Element).closest<HTMLElement>('[role="menuitem"]');
-    if (!item || !this.contains(item)) return;
+    if (!item || item.closest("apps-menu") !== this) return;
+    if (disabledItem(item)) { event.preventDefault(); return; }
     this.dispatchEvent(new CustomEvent<AppsMenuSelectDetail>("apps-menu-select", { bubbles: true, detail: { value: item.dataset.value ?? item.textContent?.trim() ?? "" } }));
     this.close(true);
   };
@@ -364,7 +405,7 @@ class AppsMenuElement extends HTMLElement {
 class AppsComboboxElement extends HTMLElement {
   private input?: HTMLInputElement;
   private listbox?: HTMLElement;
-  private activeIndex = -1;
+  private active?: HTMLElement;
   connectedCallback(): void {
     this.classList.add("apps-combobox");
     queueMicrotask(() => { if (this.isConnected) this.initialize(); });
@@ -382,9 +423,11 @@ class AppsComboboxElement extends HTMLElement {
     this.input.setAttribute("aria-expanded", "false");
     this.listbox.classList.add("apps-listbox");
     this.listbox.hidden = true;
-    this.options().forEach(option => { option.id ||= nextId("apps-option"); option.tabIndex = -1; });
+    this.allOptions().forEach(option => { option.id ||= nextId("apps-option"); option.tabIndex = -1; });
     this.input.addEventListener("input", this.onInput);
     this.input.addEventListener("keydown", this.onKeyDown);
+    this.addEventListener("focusout", this.onFocusOut);
+    this.listbox.addEventListener("mousedown", this.onMouseDown);
     this.listbox.addEventListener("click", this.onClick);
     document.addEventListener("click", this.onDocumentClick);
   }
@@ -392,49 +435,87 @@ class AppsComboboxElement extends HTMLElement {
     this.close();
     this.input?.removeEventListener("input", this.onInput);
     this.input?.removeEventListener("keydown", this.onKeyDown);
+    this.removeEventListener("focusout", this.onFocusOut);
+    this.listbox?.removeEventListener("mousedown", this.onMouseDown);
     this.listbox?.removeEventListener("click", this.onClick);
     document.removeEventListener("click", this.onDocumentClick);
     this.input = undefined;
     this.listbox = undefined;
   }
-  open(): void { if (this.input && this.listbox) { this.listbox.hidden = false; this.input.setAttribute("aria-expanded", "true"); } }
-  close(): void { if (this.input && this.listbox) { this.listbox.hidden = true; this.input.setAttribute("aria-expanded", "false"); this.input.removeAttribute("aria-activedescendant"); this.activeIndex = -1; } }
-  private options = (): HTMLElement[] => [...(this.listbox?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])].filter(option => !option.hidden);
+  open(): void {
+    if (!this.input || !this.listbox || !this.listbox.hidden) return;
+    trackOverlay(this, () => this.close());
+    this.listbox.hidden = false;
+    this.input.setAttribute("aria-expanded", "true");
+  }
+  close(): void {
+    untrackOverlay(this);
+    if (this.listbox) this.listbox.hidden = true;
+    this.input?.setAttribute("aria-expanded", "false");
+    this.activate();
+  }
+  private allOptions = (): HTMLElement[] => [...(this.listbox?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
+  private selectable = (option: HTMLElement): boolean => !option.hidden && !disabledItem(option);
   private select(option: HTMLElement): void {
-    if (!this.input) return;
+    if (!this.input || !this.listbox?.contains(option) || this.listbox.hidden || !this.selectable(option)) return;
     const label = option.textContent?.trim() ?? "";
     const value = option.dataset.value ?? label;
     this.input.value = label;
     this.input.dataset.value = value;
-    for (const item of this.listbox?.querySelectorAll<HTMLElement>('[role="option"]') ?? []) item.setAttribute("aria-selected", String(item === option));
+    for (const item of this.allOptions()) item.setAttribute("aria-selected", String(item === option));
     this.dispatchEvent(new CustomEvent<AppsComboboxChangeDetail>("apps-combobox-change", { bubbles: true, detail: { value, label } }));
     this.close();
   }
-  private activate(index: number): void {
-    const options = this.options();
-    if (!this.input || !options.length) return;
-    this.activeIndex = (index + options.length) % options.length;
-    this.input.setAttribute("aria-activedescendant", options[this.activeIndex].id);
-    options[this.activeIndex].scrollIntoView?.({ block: "nearest" });
+  private activate(option?: HTMLElement): void {
+    this.active?.removeAttribute("data-active");
+    this.active = option;
+    if (!option) {
+      this.input?.removeAttribute("aria-activedescendant");
+      return;
+    }
+    option.id ||= nextId("apps-option");
+    option.setAttribute("data-active", "");
+    this.input?.setAttribute("aria-activedescendant", option.id);
+    option.scrollIntoView?.({ block: "nearest" });
   }
   private onInput = (): void => {
     const query = this.input?.value.trim().toLocaleLowerCase() ?? "";
     if (!this.input) return;
     delete this.input.dataset.value;
-    this.input.removeAttribute("aria-activedescendant");
-    for (const option of this.listbox?.querySelectorAll<HTMLElement>('[role="option"]') ?? []) {
+    this.activate();
+    for (const option of this.allOptions()) {
       option.setAttribute("aria-selected", "false");
       option.hidden = query.length > 0 && !(option.textContent ?? "").toLocaleLowerCase().includes(query);
     }
-    this.activeIndex = -1;
     this.open();
   };
   private onKeyDown = (event: KeyboardEvent): void => {
-    if (event.key === "Escape") { this.close(); return; }
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); this.open(); this.activate(event.key === "ArrowDown" ? this.activeIndex + 1 : this.activeIndex < 0 ? -1 : this.activeIndex - 1); return; }
-    if (event.key === "Enter" && this.activeIndex >= 0) { event.preventDefault(); const option = this.options()[this.activeIndex]; if (option) this.select(option); }
+    if (event.key === "Tab") { this.close(); return; }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      this.open();
+      const options = this.allOptions().filter(this.selectable);
+      const current = this.active ? options.indexOf(this.active) : -1;
+      const next = event.key === "ArrowDown" ? current + 1 : current <= 0 ? options.length - 1 : current - 1;
+      this.activate(options[next] ?? options[0]);
+    } else if (event.key === "Enter" && this.active) {
+      event.preventDefault();
+      this.select(this.active);
+    }
   };
-  private onClick = (event: Event): void => { const option = (event.target as Element).closest<HTMLElement>('[role="option"]'); if (option && this.contains(option)) this.select(option); };
+  private onFocusOut = (event: FocusEvent): void => {
+    if (!(event.relatedTarget instanceof Node) || !this.contains(event.relatedTarget)) this.close();
+  };
+  // Keep focus on the input until click commits the choice.
+  private onMouseDown = (event: MouseEvent): void => {
+    if ((event.target as Element).closest('[role="option"]')) event.preventDefault();
+  };
+  private onClick = (event: Event): void => {
+    const option = (event.target as Element).closest<HTMLElement>('[role="option"]');
+    if (!option) return;
+    event.preventDefault();
+    this.select(option);
+  };
   private onDocumentClick = (event: Event): void => { if (!this.contains(event.target as Node)) this.close(); };
 }
 

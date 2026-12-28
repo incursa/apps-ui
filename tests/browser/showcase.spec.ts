@@ -304,7 +304,7 @@ test("native submitters forward validation, labels and per-button overrides", as
     host.setAttribute("formenctype", "multipart/form-data");
     host.setAttribute("formtarget", "_self");
     host.setAttribute("disabled", "");
-    host.click();
+    (host as HTMLElement).click();
   });
   await expect(alt).toBeDisabled();
   await expect(page.locator("body")).toHaveAttribute("data-result", "/draft get");
@@ -362,7 +362,7 @@ test("editing a combobox clears stale selection and active descendants", async (
     body.innerHTML = `<apps-combobox><input><div role="listbox">
       <div role="option" id="a">Alpha</div><div role="option" id="b">Beta</div>
       <div role="option" id="c">Gamma</div></div></apps-combobox>`;
-    body.addEventListener("apps-combobox-change", e => body.dataset.values = (body.dataset.values ?? "") + e.detail.value);
+    body.addEventListener("apps-combobox-change", e => body.dataset.values = (body.dataset.values ?? "") + (e as CustomEvent).detail.value);
   });
   const input = page.getByRole("combobox");
   await input.press("ArrowUp");
@@ -381,4 +381,194 @@ test("editing a combobox clears stale selection and active descendants", async (
   await input.press("ArrowDown");
   await input.press("Enter");
   await expect(page.locator("body")).toHaveAttribute("data-values", "GammaBeta");
+});
+
+test("combobox distinguishes active and selected options and exits without losing pointer choices", async ({ page }) => {
+  await page.goto("/Home/Gallery");
+  await page.locator("body").evaluate(body => {
+    body.innerHTML = `<apps-combobox><input><div role="listbox">
+      <div role="option" disabled>Disabled</div><div role="option" hidden>First</div>
+      <div role="option" aria-disabled="true">Unavailable</div><div role="option" data-value="2">Second</div>
+      </div></apps-combobox><button style="margin-top: 16rem">Outside</button>`;
+  });
+  const input = page.getByRole("combobox");
+  const first = page.getByText("First");
+  const second = page.getByText("Second");
+  const id = await first.getAttribute("id");
+  expect(id).toBeTruthy();
+  await input.fill("F");
+  await input.fill("");
+  await input.press("ArrowDown");
+  await expect(input).toHaveAttribute("aria-activedescendant", id!);
+  await input.press("Enter");
+  await expect(first).toHaveAttribute("aria-selected", "true");
+  for (const theme of ["light", "dark"]) {
+    await page.locator("html").evaluate((root, theme) => root.dataset.theme = theme, theme);
+    await input.press("ArrowUp");
+    await expect(second).toHaveAttribute("data-active", "");
+    await expect(second).toHaveCSS("outline-style", "solid");
+    await expect(second).toHaveCSS("outline-width", "2px");
+    await expect(second).toHaveCSS("outline-color", theme === "light" ? "rgb(1, 105, 204)" : "rgb(2, 133, 255)");
+    await expect(first).toHaveAttribute("aria-selected", "true");
+    await expect(first).toHaveCSS("outline-style", "none");
+    await expect(page.getByText("Unavailable")).toHaveCSS("cursor", "not-allowed");
+    await input.press("Tab");
+    await expect(page.getByRole("button")).toBeFocused();
+    await expect(page.getByRole("listbox")).toBeHidden();
+    await expect(input).not.toHaveAttribute("aria-activedescendant");
+    await expect(page.locator("[data-active]")).toHaveCount(0);
+  }
+  await input.press("ArrowDown");
+  await input.press("ArrowDown");
+  await expect(second).toHaveAttribute("data-active", "");
+  await page.getByText("Unavailable").click({ force: true });
+  await page.getByText("Disabled", { exact: true }).click();
+  await expect(input).toHaveValue("First");
+  await second.click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("Second");
+  await expect(input).toHaveAttribute("data-value", "2");
+  await input.press("ArrowUp");
+  await page.getByRole("button").click();
+  await expect(input).toHaveAttribute("aria-expanded", "false");
+});
+
+test("Escape dismisses one layer at a time with trigger focus or hover alone", async ({ page }) => {
+  await page.goto("/Home/Gallery");
+  await page.locator("body").evaluate(body => {
+    body.innerHTML = `<div style="padding: 4rem; text-align: right">
+      <button>Outside</button>
+      <apps-menu><button data-apps-menu-trigger>Open</button>
+        <div role="menu">
+          <button role="menuitem" aria-disabled="true">Locked</button>
+          <button role="menuitem" id="action">Action</button>
+          <apps-tooltip for="action" delay="0">Details</apps-tooltip>
+        </div>
+      </apps-menu></div>`;
+  });
+  const trigger = page.getByRole("button", { name: "Open" });
+  const menu = page.getByRole("menu");
+  const item = page.getByRole("menuitem", { name: "Action" });
+  const tip = page.getByRole("tooltip");
+  await trigger.click();
+  await expect(trigger).toBeFocused();
+  await item.hover();
+  await expect(trigger).toBeFocused();
+  await expect(tip).toBeVisible();
+  await expect(tip).not.toHaveCSS("box-shadow", "none");
+  await page.keyboard.press("Escape");
+  await expect(tip).toBeHidden();
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.press("ArrowDown");
+  await expect(item).toBeFocused();
+  await item.press("ArrowUp");
+  await expect(item).toBeFocused();
+  await page.getByRole("button", { name: "Outside" }).click();
+  await expect(menu).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Outside" })).toBeFocused();
+});
+
+test("badge and icon sizes, switch states and reduced motion stay scoped", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/Home/Gallery");
+  await page.locator("body").evaluate(body => {
+    body.classList.remove("apps-scope");
+    body.innerHTML = `<div id="outside" style="scroll-behavior:smooth"></div>
+      <div class="apps-scope"><div id="inside" style="scroll-behavior:smooth"></div>
+        ${["sm", "md", "lg"].map(size => `<apps-icon-button label="Help ${size}" size="${size}">?</apps-icon-button>
+          <apps-badge size="${size}">Ready</apps-badge><span class="apps-badge" data-size="${size}">Ready</span>`).join("")}
+        <input type="checkbox" class="apps-switch"><input type="checkbox" checked disabled class="apps-switch">
+      </div>`;
+  });
+  await expect(page.locator("#inside")).toHaveCSS("scroll-behavior", "auto");
+  await expect(page.locator("#outside")).toHaveCSS("scroll-behavior", "smooth");
+  for (const [size, width, font] of [["sm", "30px", "11px"], ["md", "36px", "12px"], ["lg", "44px", "14px"]]) {
+    const icon = page.getByRole("button", { name: "Help " + size });
+    await expect(icon).toHaveCSS("width", width);
+    await expect(icon).toHaveCSS("height", width);
+    await expect(icon).toHaveCSS("padding", "0px");
+    const badges = page.locator(`.apps-badge[data-size="${size}"]`);
+    await expect(badges).toHaveCount(2);
+    await expect(badges.first()).toHaveCSS("font-size", font);
+    await expect(badges.last()).toHaveCSS("font-size", font);
+  }
+  const badge = page.locator("apps-badge").first();
+  await badge.evaluate(element => element.setAttribute("size", "lg"));
+  await expect(badge).toHaveCSS("font-size", "14px");
+  await badge.evaluate(element => element.removeAttribute("size"));
+  await expect(badge).not.toHaveAttribute("data-size");
+  const enabled = page.locator(".apps-switch:enabled");
+  const disabled = page.locator(".apps-switch:disabled");
+  for (const theme of ["light", "dark"]) {
+    await page.locator("html").evaluate((root, theme) => root.dataset.theme = theme, theme);
+    await enabled.hover();
+    await expect(enabled).not.toHaveCSS("box-shadow", "none");
+    await expect(disabled).toHaveCSS("cursor", "not-allowed");
+    await expect(disabled).toHaveCSS("opacity", "0.45");
+  }
+});
+
+test("declarative buttons forward native popover actions and standalone credits keep their links", async ({ page }) => {
+  await page.goto("/Home/Gallery");
+  const license = page.getByRole("link", { name: "CC BY 2.0" });
+  await expect(license).toHaveAttribute("href", "https://creativecommons.org/licenses/by/2.0/");
+  expect(await license.evaluate(link => {
+    let intercepted = false;
+    window.addEventListener("click", event => {
+      intercepted = event.defaultPrevented;
+      event.preventDefault();
+    }, { once: true });
+    (link as HTMLAnchorElement).click();
+    return intercepted;
+  })).toBe(false);
+  await page.locator("body").evaluate(body => {
+    body.innerHTML = `<apps-button popovertarget="details" popovertargetaction="show">Open</apps-button>
+      <div id="details" popover><apps-button popovertarget="details" popovertargetaction="hide">Close</apps-button></div>`;
+  });
+  const open = page.getByRole("button", { name: "Open" });
+  await expect(open).toHaveAttribute("popovertargetaction", "show");
+  await open.click();
+  await expect(page.locator("#details")).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(page.locator("#details")).toBeHidden();
+  await page.locator("apps-button").first().evaluate(host => {
+    host.removeAttribute("popovertarget");
+    host.removeAttribute("popovertargetaction");
+  });
+  await expect(open).not.toHaveAttribute("popovertarget");
+  await expect(open).not.toHaveAttribute("popovertargetaction");
+});
+
+test("nested listboxes and native popovers receive Escape before the parent menu", async ({ page }) => {
+  await page.goto("/Home/Gallery");
+  await page.locator("body").evaluate(body => {
+    body.innerHTML = `<div style="text-align: right"><apps-menu>
+      <button data-apps-menu-trigger>Actions</button><div role="menu">
+        <button popovertarget="details">Details</button><div id="details" popover>Report</div>
+        <apps-combobox><input><div role="listbox"><div role="option">One</div></div></apps-combobox>
+        <button role="menuitem">Save</button>
+      </div></apps-menu></div>`;
+  });
+  const trigger = page.getByRole("button", { name: "Actions" });
+  const menu = page.getByRole("menu");
+  await trigger.click();
+  await page.getByRole("button", { name: "Details" }).click();
+  await expect(page.locator("#details")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#details")).toBeHidden();
+  await expect(menu).toBeVisible();
+  const input = page.getByRole("combobox");
+  await input.press("ArrowDown");
+  await expect(input).toBeFocused();
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("listbox")).toBeHidden();
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
 });

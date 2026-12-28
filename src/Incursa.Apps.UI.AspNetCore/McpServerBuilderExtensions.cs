@@ -14,8 +14,11 @@
 
 namespace Incursa.Apps.UI.AspNetCore;
 
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Extensions.Apps;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
 /// <summary>Registers Razor views as MCP App resources.</summary>
@@ -28,12 +31,24 @@ public static class McpServerBuilderExtensions
         ArgumentNullException.ThrowIfNull(options);
         builder.Services.AddSingleton(serviceProvider =>
         {
-            McpServerResource resource = McpServerResource.Create(
-                async (CancellationToken cancellationToken) =>
+            McpUiResourceMeta ui = new()
+            {
+                PrefersBorder = options.PrefersBorder,
+                Csp = new McpUiResourceCsp
+                {
+                    ConnectDomains = [.. options.ConnectDomains],
+                    ResourceDomains = [.. options.ResourceDomains],
+                },
+            };
+
+            // Fixed resources snapshot the template metadata during creation.
+            JsonObject meta = new() { ["ui"] = JsonSerializer.SerializeToNode(ui, McpApps.SerializerOptions) };
+            return McpServerResource.Create(
+                async (RequestContext<ReadResourceRequestParams> request, CancellationToken cancellationToken) =>
                 {
                     await using AsyncServiceScope scope = serviceProvider.CreateAsyncScope();
                     IRazorMcpAppRenderer renderer = scope.ServiceProvider.GetRequiredService<IRazorMcpAppRenderer>();
-                    return await renderer.RenderAsync(
+                    string html = await renderer.RenderAsync(
                         options.ViewName,
                         options.Model,
                         new RazorMcpAppRenderOptions
@@ -43,6 +58,13 @@ public static class McpServerBuilderExtensions
                             InlineScriptPaths = options.InlineScriptPaths,
                         },
                         cancellationToken);
+                    return new TextResourceContents
+                    {
+                        Uri = request.Params!.Uri,
+                        MimeType = McpApps.HtmlMimeType,
+                        Text = html,
+                        Meta = meta.DeepClone().AsObject(),
+                    };
                 },
                 new McpServerResourceCreateOptions
                 {
@@ -50,18 +72,9 @@ public static class McpServerBuilderExtensions
                     Name = options.Name,
                     Title = options.Title,
                     Description = options.Description,
+                    Meta = meta,
                     MimeType = McpApps.HtmlMimeType,
                 });
-
-            return McpApps.SetResourceUi(resource, new McpUiResourceMeta
-            {
-                PrefersBorder = options.PrefersBorder,
-                Csp = new McpUiResourceCsp
-                {
-                    ConnectDomains = [.. options.ConnectDomains],
-                    ResourceDomains = [.. options.ResourceDomains],
-                },
-            });
         });
         return builder;
     }

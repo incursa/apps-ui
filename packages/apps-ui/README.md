@@ -40,7 +40,11 @@ Interactive composites coordinate semantic light-DOM markup:
 </apps-combobox>
 ```
 
-`apps-combobox-change` exposes `{ value, label }`; `apps-menu-select` exposes `{ value }`. Menus support Arrow, Home, End, Enter, Space, and Escape. Tooltips connect to native controls using `for="element-id"` and preserve `aria-describedby`.
+Up and Down highlight combobox options while focus stays on the input. Enter commits the label to the input, stores the value in `data-value` and emits `apps-combobox-change` with `{ value, label }`. A named input submits the label. To submit the value, synchronize a separate hidden field on selection and clear it on input. Tab, focus exit and Escape close the list without committing.
+
+On a menu trigger, Arrow Down, Enter or Space opens the menu and focuses its first enabled item. A click opens it without moving focus to an item. Use Up, Down, Home and End within the menu. Selection emits `apps-menu-select` with `{ value }`. Selection and Escape restore trigger focus. Both menus and comboboxes skip `disabled` and `aria-disabled="true"` items during navigation and selection.
+
+Tooltips connect to native controls using `for="element-id"` and preserve `aria-describedby`. Escape dismisses one layer at a time, including tooltips shown by hover alone.
 
 The package has no React runtime dependency. OpenAI reference provenance is recorded in [`NOTICE`](NOTICE).
 

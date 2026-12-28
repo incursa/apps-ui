@@ -16,12 +16,14 @@
 
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import type {
-  McpUiHostCapabilities, McpUiHostContext, McpUiHostContextChangedNotification, McpUiToolResultNotification
+  McpUiHostCapabilities, McpUiHostContext, McpUiHostContextChangedNotification, McpUiStyles, McpUiToolResultNotification
 } from "@modelcontextprotocol/ext-apps";
 
 type RpcMessage = { jsonrpc: "2.0"; id?: number | string; method?: string; params?: Record<string, unknown> };
 type RpcResponse = { id?: RpcMessage["id"]; result?: Record<string, unknown>; error?: { code: number; message: string } };
-type TestHostContext = Pick<McpUiHostContext, "theme" | "displayMode" | "availableDisplayModes">;
+type TestHostContext = Pick<McpUiHostContext, "theme" | "displayMode" | "availableDisplayModes"> & {
+  styles?: { variables?: Partial<McpUiStyles>; css?: { fonts: string } };
+};
 type HostNotification =
   | { method: McpUiHostContextChangedNotification["method"]; params: TestHostContext }
   | { method: McpUiToolResultNotification["method"]; params: { content: { type: "text"; text: string }[] } };
@@ -56,26 +58,43 @@ const dashboardCapabilities: McpUiHostCapabilities = {
   serverTools: {}, updateModelContext: { text: {} }, message: { text: {} }
 };
 
-async function mountDashboard(
+async function mountResource(
   page: Page,
   request: APIRequestContext,
   hostCapabilities: McpUiHostCapabilities | null = dashboardCapabilities,
-  hostContext: TestHostContext = { theme: "dark", displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] }
+  hostContext: TestHostContext = { theme: "dark", displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] },
+  view: "dashboard" | "gallery" = "dashboard"
 ) {
   const initialization = await rpc(request, {
     id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "showcase-test", version: "1" } }
   });
   expect(initialization.result).toBeDefined();
   await rpc(request, { method: "notifications/initialized" });
-  const resource = await rpc(request, { id: 2, method: "resources/read", params: { uri: "ui://incursa-apps-ui/dashboard" } });
-  const html = (resource.result?.contents as { text: string }[] | undefined)?.[0].text;
-  expect(html).toContain("Synthetic business dashboard");
+  const tools = await rpc(request, { id: 2, method: "tools/list" });
+  for (const name of ["open_business_dashboard", "list_demo_customers", "save_demo_customer", "open_component_gallery"]) {
+    const resourceUri = name === "open_component_gallery" ? "ui://incursa-apps-ui/gallery" : "ui://incursa-apps-ui/dashboard";
+    expect(tools.result?.tools).toContainEqual(expect.objectContaining({
+      name, _meta: expect.objectContaining({ ui: expect.objectContaining({ resourceUri }) })
+    }));
+  }
+  const uri = `ui://incursa-apps-ui/${view}`;
+  const metadata = {
+    uri, mimeType: "text/html;profile=mcp-app",
+    _meta: { ui: { prefersBorder: true, csp: { connectDomains: [], resourceDomains: [] } } }
+  };
+  const listed = await rpc(request, { id: 3, method: "resources/list" });
+  expect(listed.result?.resources).toContainEqual(expect.objectContaining(metadata));
+  const resource = await rpc(request, { id: 4, method: "resources/read", params: { uri } });
+  expect(resource.result?.contents).toMatchObject([metadata]);
+  const html = (resource.result!.contents as { text: string }[])[0].text;
+  expect(html).toContain(view === "dashboard" ? "Synthetic business dashboard" : "data:image/jpeg;base64,");
+  expect(html).not.toMatch(/<(?:link|script)\b[^>]*(?:src|href)=/);
   const browserErrors: string[] = [];
   page.on("pageerror", error => browserErrors.push(error.message));
   await page.exposeFunction("proxyShowcaseTool", (message: RpcMessage) =>
     rpc(request, { id: message.id, method: message.method, params: message.params }));
   if (hostCapabilities === null) await page.clock.install();
-  await page.setContent("<iframe title='MCP dashboard' sandbox='allow-scripts' style='width:100%;height:85vh'></iframe>");
+  await page.setContent("<iframe title='MCP resource' sandbox='allow-scripts' style='width:100%;height:85vh'></iframe>");
   await page.evaluate(({ resourceHtml, hostCapabilities, hostContext }) => {
     const frame = document.querySelector("iframe")!;
     const post = (message: RpcResponse | HostNotification) => frame.contentWindow?.postMessage({ jsonrpc: "2.0", ...message }, "*");
@@ -97,7 +116,7 @@ async function mountDashboard(
         } };
       } else if (data.method === "tools/call") {
         reply = await window.proxyShowcaseTool(data);
-      } else if (data.method === "ui/update-model-context" || data.method === "ui/message") {
+      } else if (data.method === "ui/update-model-context" || data.method === "ui/message" || data.method === "ui/open-link") {
         reply = { result: {} };
       } else if (data.method === "ui/request-display-mode") {
         reply = { result: { mode: data.params.mode } };
@@ -128,7 +147,7 @@ function selection(name: string, id: string, status = "Active") {
 }
 
 test("embedded customer controls call the real tools and refresh through a sandboxed iframe", async ({ page, request }, testInfo) => {
-  const { ui, browserErrors, paramsFor } = await mountDashboard(page, request);
+  const { ui, browserErrors, paramsFor } = await mountResource(page, request);
   await expect(page.locator("iframe")).toHaveAttribute("sandbox", "allow-scripts");
   await expect(ui.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(ui.getByRole("row").filter({ hasText: "Aster Works" })).toBeVisible();
@@ -171,7 +190,7 @@ test("embedded customer controls call the real tools and refresh through a sandb
 });
 
 test("the dashboard searches synthetic customers through the host bridge", async ({ page, request }) => {
-  const { ui, paramsFor, browserErrors } = await mountDashboard(page, request);
+  const { ui, paramsFor, browserErrors } = await mountResource(page, request);
   await expect(ui.getByRole("button", { name: "Edit Blue Peak Labs" })).toBeVisible();
   const search = ui.getByRole("searchbox", { name: "Name or email" });
   await search.fill("Aster Works");
@@ -185,7 +204,7 @@ test("the dashboard searches synthetic customers through the host bridge", async
 });
 
 test("invalid customer pages leave the last valid rows, editor and host selection intact", async ({ page, request }) => {
-  const { ui, browserErrors, paramsFor, replyOnce, notify } = await mountDashboard(page, request);
+  const { ui, browserErrors, paramsFor, replyOnce, notify } = await mountResource(page, request);
   const edit = ui.getByRole("button", { name: "Edit Aster Works" });
   await edit.click();
   const name = ui.getByLabel("Name", { exact: true });
@@ -213,7 +232,7 @@ test("invalid customer pages leave the last valid rows, editor and host selectio
 });
 
 test("selection replaces model context and Cancel edit clears it", async ({ page, request }) => {
-  const { ui, browserErrors, paramsFor } = await mountDashboard(page, request);
+  const { ui, browserErrors, paramsFor } = await mountResource(page, request);
   await ui.getByRole("button", { name: "Edit Aster Works" }).click();
   await ui.getByRole("button", { name: "Edit Blue Peak Labs" }).click();
   await ui.getByRole("button", { name: "Cancel edit" }).click();
@@ -232,7 +251,7 @@ test("selection replaces model context and Cancel edit clears it", async ({ page
 });
 
 test("messages validate the draft, keep it on errors, and clear it on success", async ({ page, request }) => {
-  const { ui, browserErrors, paramsFor, replyOnce } = await mountDashboard(page, request);
+  const { ui, browserErrors, paramsFor, replyOnce } = await mountResource(page, request);
   const draft = ui.getByRole("textbox", { name: "Message draft" });
   const send = ui.getByRole("button", { name: "Send message" });
   await draft.fill("   ");
@@ -261,7 +280,7 @@ test("messages validate the draft, keep it on errors, and clear it on success", 
 });
 
 test("display controls follow the modes and theme reported by the host", async ({ page, request }) => {
-  const { ui, browserErrors, paramsFor, replyOnce, notify } = await mountDashboard(page, request);
+  const { ui, browserErrors, paramsFor, replyOnce, notify } = await mountResource(page, request);
   const fullscreen = ui.getByRole("button", { name: "Switch to fullscreen" });
   const inline = ui.getByRole("button", { name: "Switch to inline" });
   const mode = ui.locator("[data-display-mode]");
@@ -297,7 +316,7 @@ test("display controls follow the modes and theme reported by the host", async (
 });
 
 test("a host without optional capabilities gets explanations and disabled controls", async ({ page, request }) => {
-  const { ui, browserErrors, paramsFor } = await mountDashboard(page, request, {}, {});
+  const { ui, browserErrors, paramsFor } = await mountResource(page, request, {}, {});
   await expect(ui.getByRole("status")).toHaveText("This host does not support customer tools.");
   await expect(ui.getByRole("button", { name: "Search" })).toBeDisabled();
   await expect(ui.getByText("This host does not support sharing the selected customer as model context.")).toBeVisible();
@@ -317,7 +336,7 @@ test("a host without optional capabilities gets explanations and disabled contro
 });
 
 test("a missing bridge leaves iframe actions disabled and the direct MCP tool usable", async ({ page, request }) => {
-  const { ui, browserErrors, paramsFor } = await mountDashboard(page, request, null);
+  const { ui, browserErrors, paramsFor } = await mountResource(page, request, null);
   await expect(ui.getByRole("heading", { name: "Synthetic business dashboard" })).toBeVisible();
   await expect.poll(() => paramsFor("ui/initialize")).toHaveLength(1);
   await page.clock.fastForward("05:00");
@@ -336,7 +355,7 @@ test("a missing bridge leaves iframe actions disabled and the direct MCP tool us
 });
 
 test("host refreshes preserve dirty edits when a customer changes or leaves the results", async ({ page, request }, testInfo) => {
-  const { ui, browserErrors, paramsFor, notify } = await mountDashboard(page, request);
+  const { ui, browserErrors, paramsFor, notify } = await mountResource(page, request);
   const project = testInfo.project.name;
   const email = `mcp-refresh-${project}@example.test`;
   // Keep Aster Works and Blue Peak Labs on the first ascending page and Evergreen Transit first descending.
@@ -391,17 +410,81 @@ test("host refreshes preserve dirty edits when a customer changes or leaves the 
 });
 
 test("embedded gallery includes the calendar, Markdown, and image without linked assets", async ({ page, request }) => {
-  const resource = await rpc(request, { id: 3, method: "resources/read", params: { uri: "ui://incursa-apps-ui/gallery" } });
-  const html = (resource.result?.contents as { text: string }[] | undefined)?.[0].text;
-  expect(html).toContain("data:image/jpeg;base64,");
-  expect(html).not.toMatch(/<(?:link|script)\b[^>]*(?:src|href)=/);
-  await page.setContent("<iframe title='MCP gallery' sandbox='allow-scripts' style='width:100%;height:85vh'></iframe>");
-  await page.locator("iframe").evaluate((frame: HTMLIFrameElement, resourceHtml) => { frame.srcdoc = resourceHtml!; }, html);
-  const ui = page.frameLocator("iframe");
+  const { ui } = await mountResource(page, request, {}, {}, "gallery");
   await expect(ui.getByRole("heading", { name: "Release notes" })).toBeVisible();
   await expect(ui.getByRole("img", { name: /James Madison Memorial Building/ })).toBeVisible();
   await ui.getByRole("button", { name: "Choose reporting dates" }).click();
   await expect(ui.getByRole("grid", { name: "June 2026" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(ui.getByRole("grid")).toBeHidden();
+});
+
+test("host palette and fonts update independently of theme and revert when removed", async ({ page, request }) => {
+  const { ui, notify } = await mountResource(page, request, {}, {
+    theme: "dark",
+    styles: {
+      variables: {
+        "--color-background-primary": "#102030", "--color-text-primary": "#eeeeee",
+        "--color-border-primary": "#6789ab", "--border-radius-xl": "19px", "--font-sans": "GallerySans, sans-serif"
+      },
+      css: { fonts: '@font-face { font-family: GallerySans; src: local("Arial"); }' }
+    }
+  }, "gallery");
+  const body = ui.locator("body");
+  const card = ui.getByRole("region", { name: "Core controls" });
+  const fonts = () => body.evaluate(() => Array.from(document.fonts, face => face.family));
+  await expect(body).toHaveCSS("background-color", "rgb(16, 32, 48)");
+  await expect(body).toHaveCSS("color", "rgb(238, 238, 238)");
+  await expect(body).toHaveCSS("font-family", "GallerySans, sans-serif");
+  await expect(card).toHaveCSS("border-top-color", "rgb(103, 137, 171)");
+  await expect(card).toHaveCSS("border-radius", "19px");
+  await expect.poll(fonts).toEqual(["GallerySans"]);
+  await notify({ method: "ui/notifications/host-context-changed", params: { styles: {
+    variables: { "--color-background-primary": "#003344", "--font-sans": "Changed, serif" },
+    css: { fonts: '@font-face { font-family: Changed; src: local("Arial"); }' }
+  } } });
+  await expect(body).toHaveCSS("background-color", "rgb(0, 51, 68)");
+  await expect(body).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(body).toHaveCSS("font-family", "Changed, serif");
+  await expect(card).toHaveCSS("border-radius", "12px");
+  await expect(card).toHaveCSS("border-top-color", "rgb(57, 57, 57)");
+  await expect.poll(fonts).toEqual(["Changed"]);
+  await notify({ method: "ui/notifications/host-context-changed", params: { theme: "light" } });
+  await expect(body).toHaveCSS("color", "rgb(13, 13, 13)");
+  await expect(body).toHaveCSS("background-color", "rgb(0, 51, 68)");
+  await notify({ method: "ui/notifications/host-context-changed", params: { styles: {} } });
+  await expect(body).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(body).toHaveCSS("font-family", /ui-sans-serif/);
+  await expect.poll(fonts).toEqual([]);
+});
+
+test("gallery links request host navigation and report denial and errors", async ({ page, request }) => {
+  const { ui, paramsFor, replyOnce, browserErrors } = await mountResource(page, request, { openLinks: {} }, { theme: "dark" }, "gallery");
+  await expect(ui.locator("html")).toHaveAttribute("data-theme", "dark");
+  const credit = ui.getByRole("link", { name: "Ajay Suresh" });
+  const license = ui.getByRole("link", { name: "CC BY 2.0" });
+  const status = ui.locator("[data-link-status]");
+  const creditUrl = await credit.getAttribute("href");
+  await credit.click();
+  await expect.poll(() => paramsFor("ui/open-link")).toEqual([{ url: creditUrl }]);
+  await expect(status).toBeEmpty();
+  await replyOnce("ui/open-link", { result: { isError: true } });
+  await license.press("Enter");
+  await expect(status).toHaveText("The host declined to open the link.");
+  expect(await paramsFor("ui/open-link")).toEqual([{ url: creditUrl }, { url: "https://creativecommons.org/licenses/by/2.0/" }]);
+  await replyOnce("ui/open-link", { error: { code: -32603, message: "Failed" } });
+  await credit.click();
+  await expect(status).toHaveText("The host could not open the link.");
+  await license.click();
+  await expect(status).toBeEmpty();
+  await expect(ui.getByRole("heading", { name: "Apps UI gallery" })).toBeVisible();
+  expect(browserErrors).toEqual([]);
+});
+
+test("gallery prevents iframe navigation when the host lacks openLinks", async ({ page, request }) => {
+  const { ui, paramsFor } = await mountResource(page, request, {}, { theme: "light" }, "gallery");
+  await expect(ui.locator("html")).toHaveAttribute("data-theme", "light");
+  await ui.getByRole("link", { name: "CC BY 2.0" }).click();
+  await expect(ui.locator("[data-link-status]")).toHaveText("Opening external links is unavailable in this host.");
+  expect(await paramsFor("ui/open-link")).toEqual([]);
 });
