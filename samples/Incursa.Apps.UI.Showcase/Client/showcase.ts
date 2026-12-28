@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { App, type McpUiDisplayMode, type McpUiHostContext } from "@modelcontextprotocol/ext-apps";
+import { App, applyHostFonts, applyHostStyleVariables, type McpUiDisplayMode, type McpUiHostContext, type McpUiStyleVariableKey } from "@modelcontextprotocol/ext-apps";
 import { setAppsTheme } from "@incursa/apps-ui/theme";
 
 type Customer = { Id: string; Name: string; Email: string; Status: string };
@@ -352,21 +352,88 @@ function bindDashboard(root: HTMLElement, app: App) {
   return { start, refresh, updateHostContext };
 }
 
+const hostTokens = {
+  "--color-background-primary": ["--apps-bg", "--apps-surface-raised"],
+  "--color-background-secondary": ["--apps-surface"],
+  "--color-text-primary": ["--apps-text"],
+  "--color-text-secondary": ["--apps-text-secondary"],
+  "--color-text-tertiary": ["--apps-text-tertiary"],
+  "--color-border-primary": ["--apps-border"],
+  "--color-border-secondary": ["--apps-border-strong"],
+  "--color-ring-primary": ["--apps-ring"],
+  "--font-sans": ["--apps-font-sans"],
+  "--font-mono": ["--apps-font-mono"],
+  "--border-radius-xs": ["--apps-radius-xs"],
+  "--border-radius-sm": ["--apps-radius-sm"],
+  "--border-radius-md": ["--apps-radius-md"],
+  "--border-radius-lg": ["--apps-radius-lg"],
+  "--border-radius-xl": ["--apps-radius-xl"],
+  "--border-radius-full": ["--apps-radius-full"]
+} satisfies Partial<Record<McpUiStyleVariableKey, string[]>>;
+
+let previousVariables: string[] = [];
+
+function applyHostAppearance(context?: McpUiHostContext) {
+  if (context?.theme) setAppsTheme(context.theme);
+  if (!context?.styles) return;
+  const { variables, css } = context.styles;
+  const root = document.documentElement.style;
+  for (const key of previousVariables) root.removeProperty(key);
+  previousVariables = Object.keys(variables ?? {});
+  if (variables) applyHostStyleVariables(variables);
+  // Removing an override restores the theme's original token, including light-dark() values.
+  for (const [key, tokens] of Object.entries(hostTokens)) {
+    for (const token of tokens) {
+      if (root.getPropertyValue(key)) root.setProperty(token, `var(${key})`);
+      else root.removeProperty(token);
+    }
+  }
+
+  // The SDK inserts its font stylesheet only once.
+  const fonts = document.getElementById("__mcp-host-fonts");
+  if (fonts?.textContent !== css?.fonts) {
+    fonts?.remove();
+    if (css?.fonts) applyHostFonts(css.fonts);
+  }
+}
+
+function bindGalleryLinks(app: App) {
+  const gallery = document.getElementById("rich-components");
+  const status = gallery?.querySelector<HTMLElement>("[data-link-status]");
+  if (!gallery || !status) return;
+  gallery.addEventListener("click", async event => {
+    const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
+    if (!link || !["https:", "http:"].includes(link.protocol) || link.origin === location.origin) return;
+    event.preventDefault();
+    if (!app.getHostCapabilities()?.openLinks) {
+      status.textContent = "Opening external links is unavailable in this host.";
+      return;
+    }
+    status.textContent = "";
+    try {
+      const result = await app.openLink({ url: link.href });
+      if (result.isError) status.textContent = "The host declined to open the link.";
+    } catch {
+      status.textContent = "The host could not open the link.";
+    }
+  });
+}
+
 const dashboard = document.querySelector<HTMLElement>("[data-customer-app]");
 if (window.parent !== window) {
   const app = new App(
     { name: "incursa-apps-ui-showcase", version: "0.1.0" },
     dashboard ? { availableDisplayModes: ["inline", "fullscreen"] } : undefined
   );
+  bindGalleryLinks(app);
   const controls = dashboard && bindDashboard(dashboard, app);
   app.onhostcontextchanged = context => {
-    if (context.theme) setAppsTheme(context.theme);
+    applyHostAppearance(context);
     controls?.updateHostContext(context);
   };
   app.ontoolresult = () => { void controls?.refresh(); };
   app.connect().then(() => {
-    const theme = app.getHostContext()?.theme;
-    if (theme) setAppsTheme(theme);
+    applyHostAppearance(app.getHostContext());
     controls?.start();
   }).catch(() => {
     const status = dashboard?.querySelector("[data-customer-status]");

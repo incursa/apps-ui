@@ -33,7 +33,7 @@
     --apps-success: light-dark(#006b2b, #66d492); --apps-success-soft: light-dark(#d9f4e4, #003716);
     --apps-warning: light-dark(#923b0f, #ff9e6c); --apps-warning-soft: light-dark(#ffe7d9, #4a2206);
     --apps-danger: light-dark(#ba2623, #ff8583); --apps-danger-soft: light-dark(#ffd9d9, #4d100e);
-    --apps-shadow-sm: 0 1px 2px rgb(0 0 0 / .08); --apps-shadow-lg: 0 12px 32px rgb(0 0 0 / .18);
+    --apps-shadow-sm: 0 1px 2px rgb(0 0 0 / .08); --apps-shadow-md: 0 4px 12px rgb(0 0 0 / .14); --apps-shadow-lg: 0 12px 32px rgb(0 0 0 / .18);
   }
   [data-theme="light"] { color-scheme: light; }
   [data-theme="dark"] { color-scheme: dark; }
