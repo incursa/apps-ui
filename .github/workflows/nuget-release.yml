@@ -1,11 +1,17 @@
 name: Validate and request signed NuGet packages
 
+run-name: ${{ inputs.request_signed_promotion && format('Publish {0}', inputs.package_version) || format('Qualify {0}', inputs.package_version) }}
+
 on:
   pull_request:
   push:
     branches: [main]
   workflow_dispatch:
     inputs:
+      expected_commit:
+        description: Exact main revision selected by the release planner
+        required: false
+        type: string
       request_signed_promotion:
         description: Request one central review to sign and publish to NuGet.org
         type: boolean
@@ -36,6 +42,11 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
+      - name: Bind automatic requests to the tested revision
+        if: inputs.expected_commit != ''
+        env:
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: test "$GITHUB_SHA" = "$EXPECTED_COMMIT"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
